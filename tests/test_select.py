@@ -62,6 +62,8 @@ class SelectTest(unittest.TestCase):
             "10": {"number": 10, "verdict": "free", "manifest_bytes": 900},
         })
         self.write("policy", {"SLOTS": 1, "MAX_OPEN_PRS": 6, "MANIFEST_CAP": 500})
+        (self.dir / "state" / "budget.json").write_text(json.dumps({"packed": 100, "cap": 500}),
+                                                        encoding="utf-8")
         r = self.call()
         self.assertEqual(r.returncode, 1)
         self.assertIn("shared budget", self.call("--list").stdout)
@@ -72,8 +74,10 @@ class SelectTest(unittest.TestCase):
             "20": {"number": 20, "verdict": "taken", "reads": "published", "manifest_bytes": 300},
         })
         self.write("policy", {"SLOTS": 1, "MAX_OPEN_PRS": 6, "MANIFEST_CAP": 600})
+        (self.dir / "state" / "budget.json").write_text(json.dumps({"packed": 100, "cap": 600}),
+                                                        encoding="utf-8")
         r = self.call()
-        self.assertEqual(r.returncode, 1)  # 400 > 600 - 300
+        self.assertEqual(r.returncode, 1)  # 400 > 600 - 100 - 300
         self.assertIn("NONE", r.stdout)
 
     def test_too_many_open_prs_means_no_new_issue(self):
@@ -98,7 +102,8 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
 
     def test_a_dependency_blocks(self):
-        self.write("issues", {"297": {"number": 297, "verdict": "free", "manifest_bytes": 1}})
+        self.write("issues", {"297": {"number": 297, "verdict": "free", "manifest_bytes": 1},
+                             "299": {"number": 299, "verdict": "taken", "manifest_bytes": 1}})
         (self.dir / "deps.json").write_text(json.dumps({"blocked_by": {"297": [299]}}),
                                             encoding="utf-8")
         r = self.call()
@@ -112,8 +117,19 @@ class SelectTest(unittest.TestCase):
         r = self.call()
         self.assertEqual(r.returncode, 1)
 
-    def test_explain_says_why_an_issue_lost(self):
+    def test_a_dependency_that_is_no_longer_open_is_satisfied(self):
+        # deps.json is a human ruling; the open set is the live fact (measured 2026-12-01: #360
+        # merged and #359 still read as blocked).
         self.write("issues", {"297": {"number": 297, "verdict": "free", "manifest_bytes": 1}})
+        (self.dir / "deps.json").write_text(json.dumps({"blocked_by": {"297": [299]}}),
+                                            encoding="utf-8")
+        r = self.call()
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("#297", r.stdout)
+
+    def test_explain_says_why_an_issue_lost(self):
+        self.write("issues", {"297": {"number": 297, "verdict": "free", "manifest_bytes": 1},
+                             "299": {"number": 299, "verdict": "taken", "manifest_bytes": 1}})
         (self.dir / "deps.json").write_text(json.dumps({"blocked_by": {"297": [299]}}),
                                             encoding="utf-8")
         r = self.call("--explain", "297")
@@ -125,11 +141,18 @@ class SelectTest(unittest.TestCase):
         r = self.call()
         self.assertEqual(r.returncode, 6)
 
+    def test_an_unmeasured_budget_is_unknown_not_the_whole_cap(self):
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 999}})
+        r = self.call("--list")
+        self.assertIn("unknown", r.stdout)
+        self.assertIn("not measured", r.stdout)
+
     def test_the_json_shape(self):
         self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1}})
         r = self.call("--json")
         res = json.loads(r.stdout)
-        self.assertEqual(set(res), {"pick", "issues", "tasks", "room", "open_ours", "policy"})
+        self.assertEqual(set(res), {"pick", "issues", "tasks", "room", "room_note",
+                                  "open_ours", "policy"})
 
 
 if __name__ == "__main__":

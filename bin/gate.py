@@ -229,8 +229,31 @@ def run_gate(worktree: Path, base: str = "origin/develop", run=None, cap: int | 
     else:
         verdict = "green"
     sha = run(["git", "rev-parse", "HEAD"], wt)[1].strip()[:40]
-    return {"verdict": verdict, "sha": sha, "base": base, "worktree": str(wt),
-            "cap": cap, "checks": [r.as_dict() for r in results]}
+    out = {"verdict": verdict, "sha": sha, "base": base, "worktree": str(wt),
+           "cap": cap, "checks": [r.as_dict() for r in results]}
+    _record_budget(out)
+    return out
+
+
+def _record_budget(res: dict) -> None:
+    """Hand the measured budget to the selector. Only when ORCH_DIR is set: a test that runs the
+    gate in process must not write the real state."""
+    orch = os.environ.get("ORCH_DIR")
+    if not orch:
+        return
+    for c in res["checks"]:
+        if c["check"] != "manifest budget" or c["status"] != "ok":
+            continue
+        m = re.search(r"packed (\d+) / (\d+)", c["detail"])
+        if not m:
+            return
+        target = Path(orch) / "state" / "budget.json"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps({"packed": int(m.group(1)), "cap": int(m.group(2)),
+                                      "sha": res["sha"], "base": res["base"],
+                                      "measured_at": __import__("time").strftime(
+                                          "%Y-%m-%dT%H:%M:%SZ", __import__("time").gmtime())},
+                                     indent=2) + "\n", encoding="utf-8")
 
 
 def print_report(res: dict) -> None:

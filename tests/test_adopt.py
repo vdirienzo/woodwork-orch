@@ -184,7 +184,9 @@ class RealShape(Case):
         state = (self.orch / "state.json").read_bytes()
         history = (self.orch / "history.jsonl").read_bytes()
         slots = sorted(p.name for p in (self.orch / "state" / "slots").glob("*.json"))
-        self.assertEqual(len(slots), 12)
+        # 11 of the 12 worktrees: fix/359 had its pull request merged (#360), so its branch is
+        # merged work, not work in flight (2026-12-01, measured).
+        self.assertEqual(len(slots), 11)
         self.assertIn("wrote", first.stdout)
 
         second = self.adopt()

@@ -284,8 +284,8 @@ ORCH_DIR=$d python3 bin/adopt.py && md5sum "$d/state.json" && ORCH_DIR=$d python
   #297 waits for #299, #299 waits for the 6 units on `src/edit/mod.rs`, #261 needs a design, #301 is
   not work, #125 is his. With `MAX_OPEN_PRS=6` and 9 of ours open, the loop has to be working the
   open PRs anyway (§plan decision 2) — adoption makes that measurable rather than debatable.
-- **Adoption does not delete anything, but `issues`/`prs` are replaced, not merged**: the file that
-  is written is exactly the open snapshot, so a closed issue **leaves** `issues.json` on the next run
+- **Adoption writes whole concepts, it does not merge them**: the `issues`/`prs` file that is
+  written is exactly the open snapshot, so a closed issue **leaves** `issues.json` on the next run
   (tested) — right per §7.1 (GitHub is the truth), and it means a merged issue's `reads` and notes go
   with it. Slots are the opposite: a slot whose branch has no worktree any more is **kept and
   reported** as a warning, never pruned, so a number is never silently handed to another branch. If

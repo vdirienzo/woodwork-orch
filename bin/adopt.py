@@ -303,6 +303,10 @@ def classify(snapshot: dict, facts: dict, deps: dict, orch: Path) -> dict:
         }
 
     published_heads = {pr.get("head") for pr in prs.values()}
+    # The snapshot holds OPEN issues and OPEN pull requests only. A branch whose issue left that
+    # set had its pull request merged (2026-12-01: #360 merged and `fix/359-...` still read like
+    # work in flight, because the squash rewrote its commits and `ahead` stayed > 0).
+    open_numbers = {str(n) for n in open_issue}
     worktrees_out = []
     for w in facts.get("worktrees") or []:
         info = (facts.get("branches") or {}).get(w.get("branch") or "") or {}
@@ -312,6 +316,8 @@ def classify(snapshot: dict, facts: dict, deps: dict, orch: Path) -> dict:
             wt_state = "collision"
         elif w.get("branch") in published_heads:
             wt_state = "published"
+        elif w.get("issue") is not None and str(w["issue"]) not in open_numbers:
+            wt_state = "merged"
         elif w.get("branch") and (info.get("ahead") or 0) > 0:
             wt_state = "orphan"
         else:
@@ -429,7 +435,8 @@ def existing_slots(orch: Path) -> dict[int, dict]:
 
 def slot_plan(cls: dict, orch: Path) -> dict[int, dict]:
     """One slot per branch with work in flight; a slot an agent holds keeps its state (§5)."""
-    wanted = [w for w in cls["worktrees"] if w.get("branch") and w["state"] != "idle"]
+    wanted = [w for w in cls["worktrees"] if w.get("branch")
+              and w["state"] not in ("idle", "merged")]
     wanted.sort(key=lambda w: w["branch"])
     existing = existing_slots(orch)
 
@@ -452,7 +459,8 @@ def slot_plan(cls: dict, orch: Path) -> dict[int, dict]:
     # pid in the worktree, contracts §5). A branch somebody else is building on is `waiting`:
     # adoption must never claim an agent of ours that does not exist (measured 2026-12-01: three
     # worktrees were mid-build in another session).
-    computed_state = {"published": "idle", "orphan": "waiting", "collision": "waiting"}
+    computed_state = {"published": "idle", "orphan": "waiting", "collision": "waiting",
+                      "merged": "idle"}
     plan = {}
     for w in wanted:
         n = number_of[w["branch"]]
@@ -548,7 +556,7 @@ def render(cls: dict, written: list[str] | None) -> str:
                    f"stale {stale:<3} collision {'yes' if pr['collision'] else 'no ':<3} "
                    f"findings {pr['open_findings']:<2} {len(pr['files']):>2} files  {pr['head']}")
 
-    states = {s: 0 for s in ("published", "orphan", "collision", "idle")}
+    states = {s: 0 for s in ("published", "orphan", "collision", "merged", "idle")}
     for w in cls["worktrees"]:
         if w["branch"]:
             states[w["state"]] = states.get(w["state"], 0) + 1

@@ -73,7 +73,7 @@ def reserved_bytes(issues: dict) -> int:
     return total
 
 
-def classify(issue: dict, deps: dict) -> tuple[str, str]:
+def classify(issue: dict, deps: dict, open_numbers: set[str]) -> tuple[str, str]:
     """free | blocked | maintainer | not-work | needs-design | taken, and why."""
     n = str(issue.get("number"))
     if n in deps.get("not_work", {}):
@@ -82,25 +82,50 @@ def classify(issue: dict, deps: dict) -> tuple[str, str]:
         return "needs-design", deps["needs_design"][n]
     if n in deps.get("maintainer", {}):
         return "maintainer", deps["maintainer"][n]
-    blocked = [b for b in deps.get("blocked_by", {}).get(n, [])]
+    # A blocker that is no longer open (merged or closed) is satisfied: deps.json is a human
+    # ruling, not a live fact (measured 2026-12-01: #360 merged and #359 stayed "blocked").
+    blocked = [b for b in deps.get("blocked_by", {}).get(n, []) if str(b) in open_numbers]
     if blocked:
         return "blocked", f"waits for {', '.join('#' + str(b) for b in blocked)}"
     return (issue.get("verdict") or "free"), issue.get("why") or ""
 
 
+def measured_budget() -> dict | None:
+    """The packed manifest the gate last measured (bin/gate.py writes state/budget.json).
+    Without it the room is UNKNOWN, and unknown is not 'the whole cap is free'."""
+    p = ORCH / "state" / "budget.json"
+    if not p.exists():
+        return None
+    try:
+        value = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(value, dict) or "packed" not in value:
+        return None
+    return value
+
+
 def rank(issues: dict, prs: dict, queue: list, pol: dict, deps: dict) -> dict:
     ours = open_ours(prs)
-    room = pol["MANIFEST_CAP"] - reserved_bytes(issues)
+    budget = measured_budget()
+    reserved = reserved_bytes(issues)
+    if budget:
+        room = int(budget.get("cap", pol["MANIFEST_CAP"])) - int(budget["packed"]) - reserved
+        room_note = f"packed {budget['packed']} + reserved {reserved}"
+    else:
+        room = None
+        room_note = "not measured: run bin/gate.py, or the budget is unknown"
     tasks = [t for t in queue if t.get("status") == "new"]
     ranked = []
 
+    open_numbers = {str(k) for k in issues}
     for issue in issues.values():
-        verdict, why = classify(issue, deps)
+        verdict, why = classify(issue, deps, open_numbers)
         entry = {"kind": "issue", "id": issue.get("number"), "verdict": verdict, "why": why,
                  "cost": int(issue.get("manifest_bytes") or 0), "score": 0, "kept": False}
         if verdict != "free":
             entry["reason"] = why or f"verdict {verdict}"
-        elif entry["cost"] > room:
+        elif room is not None and entry["cost"] > room:
             entry["reason"] = (f"costs {entry['cost']} bytes and only {room} are free: the "
                                "manifest is a shared budget")
         elif len(ours) >= pol["MAX_OPEN_PRS"]:
@@ -146,7 +171,7 @@ def rank(issues: dict, prs: dict, queue: list, pol: dict, deps: dict) -> dict:
         pick = {"kind": "none", "reason": "no free issue and an empty queue: the pool is the "
                                           "filter, not the repo (docs/known-limits.md)"}
     return {"pick": pick, "issues": ranked, "tasks": task_entries, "room": room,
-            "open_ours": len(ours), "policy": pol}
+            "room_note": room_note, "open_ours": len(ours), "policy": pol}
 
 
 def explain(res: dict, number: int) -> str:
@@ -174,7 +199,8 @@ def main(argv: list[str]) -> int:
         for e in res["tasks"]:
             mark = "KEEP" if e["kept"] else "    "
             print(f"{mark} task {e['id']:<14} pr {e['pr']}  {e.get('reason','')}")
-        print(f"room {res['room']} bytes, {res['open_ours']} of ours open")
+        room = res["room"] if res["room"] is not None else "unknown"
+        print(f"room {room} bytes ({res['room_note']}), {res['open_ours']} of ours open")
         return 0
     if "--explain" in argv:
         i = argv.index("--explain")
