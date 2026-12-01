@@ -117,7 +117,12 @@ def merge() -> dict:
     for name in CONCEPTS:
         p = state_dir() / f"{name}.json"
         if p.exists():
-            merged[name] = json.loads(p.read_text(encoding="utf-8"))
+            try:
+                merged[name] = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                print(f"state: cannot read {p}: {exc} (the state cannot be merged)",
+                      file=sys.stderr)
+                raise SystemExit(6) from exc
     slots_dir = state_dir() / "slots"
     if slots_dir.is_dir():
         slots = {}

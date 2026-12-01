@@ -227,6 +227,15 @@ class TestCli(Base):
         self.assertIn("slots", text)
         self.assertIn("issues", text)
 
+    def test_a_corrupt_concept_is_exit_6_not_a_traceback(self) -> None:
+        # orch_state.py answers 6 for an unreadable state; state.py must not answer 1.
+        self.assertEqual(self.cli("init").returncode, 0)
+        self.concept("issues").write_text("{not json", encoding="utf-8")
+        r = self.cli("show")
+        self.assertEqual(r.returncode, 6, r.stdout + r.stderr)
+        self.assertIn("cannot read", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

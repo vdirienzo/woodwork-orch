@@ -622,7 +622,7 @@
     }
   },
   "errors": [],
-  "fixture_note": "captured read-only from this machine on 2026-12-01 (bin/gitfacts.py); the checkout path is rewritten to /repo so the fixture carries no absolute path. Nothing else is changed.",
+  "fixture_note": "captured read-only from this machine on 2026-12-01 15:0x (bin/gitfacts.py); the checkout path is rewritten to /repo so the fixture carries no absolute path. Nothing else is changed. An earlier capture (14:56) also had the detached m0-measure worktree, pruned by another session while M4 ran.",
   "fork": {
     "branches": {
       "develop": "971c0194de40ab33cd55b5444e050353cd407bae",
@@ -789,17 +789,6 @@
       "issue": 363,
       "locked": false,
       "path": "/worktrees/fix-363-plugin-tests",
-      "prunable": false
-    },
-    {
-      "branch": null,
-      "detached": true,
-      "dirty": false,
-      "dirty_files": 0,
-      "head": "07c22438eb71c492c3274067e09194e1caf45754",
-      "issue": null,
-      "locked": false,
-      "path": "/worktrees/m0-measure",
       "prunable": false
     }
   ]

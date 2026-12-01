@@ -34,7 +34,7 @@ once, before publishing** (serialized: the plugin has a 30 s limit per run).
 | # | milestone | acceptance |
 |---|---|---|
 | **M0** | measure | ✅ 2026-12-01: fast gate 25 s, e2e 14 min 44 s, packed manifest 62 398 / 65 536 (`reports/m0-measurements.md`) |
-| **M1** | skeleton + state + pause | ✅ `bin/state.py`, `bin/orch_state.py`, `bin/loop_pause.sh`, `bin/install_crontab.sh` + register; 47 tests |
+| **M1** | skeleton + state + pause | ✅ `bin/state.py`, `bin/orch_state.py`, `bin/loop_pause.sh`, `bin/install_crontab.sh` + register; 62 tests |
 | **M2** | adoption | ✅ `bin/adopt.py` + `bin/gitfacts.py`: 18 issues, 16 PRs, 12 worktrees classified; 26 tests; idempotent |
 | **M3** | watch + triage | ✅ `bin/triage.py`: three sources, timestamps vs the last push; 16 new findings on the live repo; 13 tests |
 | **M4** | slot + dispatch + ask | ▶ `bin/dispatch.py` (stream verdict, nudge, quota trap) with 10 tests; the slot lifecycle and `ask` wait for a model with credit |
@@ -44,7 +44,7 @@ once, before publishing** (serialized: the plugin has a 30 s limit per run).
 | **M8** | selector | ✅ `bin/select.py`: DAG, budget reservation, `MAX_OPEN_PRS`, `--explain`; 13 tests |
 | **M9** | wave + crons + graph runner | ▶ `workflow.json` + `bin/workflow.py` validate/next (12 tests, negative cases included); the wave is pending |
 
-237 tests, 12 suites, `bash bin/test-all.sh` green on 2026-12-01.
+241 tests, 12 suites, `bash bin/test-all.sh` green on 2026-12-01.
 
 ## What the state of the art changed in this plan
 

@@ -340,6 +340,13 @@ def classify(snapshot: dict, facts: dict, deps: dict, orch: Path) -> dict:
         if w["state"] == "orphan" and not w["sha_pushed"]:
             warnings.append(f"{w['branch']}: commits, no open PR, never pushed")
 
+    live = {w["branch"] for w in worktrees_out if w.get("branch")}
+    for n, slot in sorted(existing_slots(orch).items()):
+        branch = slot.get("branch")
+        if branch and branch not in live:
+            warnings.append(f"slot-{n} holds {branch}, which has no worktree any more - its state "
+                            f"is {slot.get('state')!r}; check it before the number is reused")
+
     contested = build_contested(prs, worktrees_out, facts, published_heads)
 
     counts = {
@@ -404,20 +411,27 @@ def changed(name: str, value) -> bool:
     return read_state(name, None) != value
 
 
+def existing_slots(orch: Path) -> dict[int, dict]:
+    """The slots on disk, by number. A slot file that cannot be read is not a slot."""
+    slots: dict[int, dict] = {}
+    slots_dir = orch / "state" / "slots"
+    if not slots_dir.is_dir():
+        return slots
+    for path in sorted(slots_dir.glob("*.json")):
+        if not path.stem.isdigit():
+            continue
+        try:
+            slots[int(path.stem)] = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+    return slots
+
+
 def slot_plan(cls: dict, orch: Path) -> dict[int, dict]:
     """One slot per branch with work in flight; a slot an agent holds keeps its state (§5)."""
     wanted = [w for w in cls["worktrees"] if w.get("branch") and w["state"] != "idle"]
     wanted.sort(key=lambda w: w["branch"])
-    existing: dict[int, dict] = {}
-    slots_dir = orch / "state" / "slots"
-    if slots_dir.is_dir():
-        for path in sorted(slots_dir.glob("*.json")):
-            if not path.stem.isdigit():
-                continue
-            try:
-                existing[int(path.stem)] = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
+    existing = existing_slots(orch)
 
     number_of: dict[str, int] = {}
     for n, slot in sorted(existing.items()):

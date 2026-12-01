@@ -28,18 +28,18 @@ git clone <this repo> ~/Projects/woodwork-orch
 cd ~/Projects/woodwork-orch
 cp config.env.example config.env     # the policy of THIS machine (never committed)
 bash bin/preflight.sh                # what is missing
-bash bin/install-crontab.sh          # the schedule (bin/crons.txt is the register)
+bash bin/install_crontab.sh          # the schedule (bin/crons.txt is the register)
 ```
 
 ## Use it
 
 ```bash
-bash bin/loop-pause.sh status
+bash bin/loop_pause.sh status
 python3 bin/orch_state.py           # the state, summarized
 python3 bin/orch_state.py prs       # only the pull requests
 python3 bin/orch_state.py issue 299 # everything known about one issue
-bash bin/loop-pause.sh pause        # no NEW work
-bash bin/loop-pause.sh resume
+bash bin/loop_pause.sh pause        # no NEW work
+bash bin/loop_pause.sh resume
 ```
 
 ## Hard rules (short list, the full one is in `docs/contracts.md`)

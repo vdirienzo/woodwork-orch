@@ -207,6 +207,31 @@ class RealShape(Case):
         self.assertEqual(after["turns"], 4)
         self.assertEqual(after["branch"], slot["branch"])
 
+    def test_a_slot_for_a_branch_that_is_gone_is_reported_not_pruned(self):
+        self.assertEqual(self.adopt().returncode, 0)
+        gone = {"n": 13, "state": "waiting", "issue": 999, "branch": "fix/999-gone",
+                "worktree": "/worktrees/fix-999-gone", "target_dir": "/targets/slot-13",
+                "pid": None, "node": None, "turns": 0, "started_at": None, "heartbeat": None,
+                "sha_pushed": None}
+        self.write_json(self.orch / "state" / "slots" / "13.json", gone)
+        cls = json.loads(self.adopt("--json").stdout)
+        self.assertTrue(any("slot-13" in w for w in cls["warnings"]), cls["warnings"])
+        self.assertEqual(json.loads((self.orch / "state" / "slots" / "13.json").read_text()), gone)
+        first = json.loads((self.orch / "state" / "slots" / "1.json").read_text())
+        self.assertEqual(first["branch"], "fix/259-runner-pitch")
+        self.assertEqual(first["state"], "waiting")  # an orphan is not an agent of ours
+
+    def test_an_issue_that_is_no_longer_open_leaves_the_state(self):
+        self.assertEqual(self.adopt().returncode, 0)
+        snapshot = json.loads(REAL_SNAPSHOT.read_text(encoding="utf-8"))
+        snapshot["issues"] = [i for i in snapshot["issues"] if i["number"] != 259]
+        snapshot["counts"]["issues_open"] = len(snapshot["issues"])
+        self.snapshot = self.write_json(self.tmp / "snapshot-pruned.json", snapshot)
+        self.assertEqual(self.adopt().returncode, 0)
+        issues = json.loads((self.orch / "state" / "issues.json").read_text())
+        self.assertNotIn("259", issues)
+        self.assertEqual(len(issues), 17)
+
 
 class Rules(Case):
     def issue(self, number: int, **extra) -> dict:

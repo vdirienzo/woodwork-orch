@@ -1,13 +1,14 @@
 # M4 — adoption of the work that already exists
 
 **Status: done.** `bin/adopt.py`, `bin/gitfacts.py`, `deps.json`, `tests/test_adopt.py` and the two
-real fixtures are in place; **26 tests green**; a real dry run classifies today's machine and writes
+real fixtures are in place; **28 tests green**; a real dry run classifies today's machine and writes
 nothing; a real write run is idempotent byte for byte; every claim below is a command in this file.
 
 The brief asked for the rules of `docs/contracts.md` §5 (issue, pr, slot) and §7 (truth,
 idempotency) to be turned into one classification pass. It is, and the pass is the first thing that
-says out loud what is already in flight: **12 issues of 18 are held, and 21 files are contested by
-two or more of our own units of work**, so the eligible pool is one issue (#380) and it has no spec.
+says out loud what is already in flight: **12 of 18 issues are held, and 21 files are contested by two
+or more of our own units of work** — so the eligible pool is **zero**. The one issue nothing holds,
+#380, has no spec.
 
 ## Files
 
@@ -16,9 +17,9 @@ two or more of our own units of work**, so the eligible pool is one issue (#380)
 | `bin/gitfacts.py` | the local git reads, isolated: worktrees + dirty, `ls-remote --heads` of the fork, `behind`/`ahead`/`stale` per branch against `origin/develop`, and `git diff --name-only` from the merge base. JSON out, exit 6 when a read fails |
 | `bin/adopt.py` | the classification, the print, and the three writes (`issues`, `prs`, `slots/<n>`) through `bin/state.py` |
 | `deps.json` | the four human rulings of 2026-12-01 (`blocked_by`, `not_work`, `needs_design`, `maintainer`) |
-| `tests/test_adopt.py` | 26 tests, offline |
+| `tests/test_adopt.py` | 28 tests, offline |
 | `tests/fixtures/adopt/snapshot-real-2026-12-01.json` | the real GitHub read (18 issues, 16 PRs, bodies verbatim, files + closing issues per PR) |
-| `tests/fixtures/adopt/gitfacts-real-2026-12-01.json` | the real git read of the same moment (13 worktrees, 28 fork branches) |
+| `tests/fixtures/adopt/gitfacts-real-2026-12-01.json` | the real git read of the same moment (12 worktrees, 28 fork branches) |
 
 `gitfacts.py` is a separate file for the reason the brief gives: adopt is then pure logic over two
 JSON documents, and the reads have a schema and their own test (the `GitFacts` class builds a
@@ -84,7 +85,7 @@ are one PR (#377) and both read taken, which is the truth: the PR is the claim, 
 **16 open findings** across 8 of our 9 PRs (`#341` has none); they come from `state/queue.json`
 (bin/triage.py). 0 collisions: every worktree head equals the fork's head.
 
-### Worktrees — 12 with a branch, plus one detached scratch
+### Worktrees — 12, all with a branch
 
 | worktree | branch | issue | state | behind | sha_pushed | dirty |
 |---|---|---|---|---|---|---|
@@ -100,18 +101,19 @@ are one PR (#377) and both read taken, which is the truth: the PR is the claim, 
 | fix-346-own-expression | `fix/346-own-expression` | 346 | published | 6 | 32a1d9f | 0 |
 | fix-359-deleted-base-component | `fix/359-deleted-base-component` | 359 | orphan | 14 | 17a1538 | 0 |
 | fix-363-plugin-tests | `fix/363-plugin-tests` | 363 | published | 6 | a4e3abd | 0 |
-| m0-measure | *(detached)* | - | idle | – | – | 0 |
 
-published 9 · orphan 3 · collision 0 · 1 detached (`m0-measure`, at `07c2243`, a measurement
-scratch worktree with no branch).
+published 9 · orphan 3 · collision 0 · no detached worktree.
 
 ### Slots written
 
 One slot per branch with work in flight: **12 slots**, numbered by sorted branch name (a number an
 existing slot already holds is never reused for another branch). `published` → `idle` (a parked
-issue frees the slot, §5), `orphan` → `working`, `collision` → `waiting`. `target_dir` is
-`<ORCH_DIR>/targets/slot-<n>`. This says nothing about `SLOTS=1`: that bounds **agents**, not issues
-in flight (§5), and a slot an agent already holds (`reviewing`, `turns`, `node`) is kept as it is.
+issue frees the slot, §5), `orphan` → `waiting`, `collision` → `waiting`: `working` in §5 is a slot
+**this** orchestrator is running an agent in (a pid, a node), and adoption must never claim an agent
+that does not exist — an orphan is a branch somebody may still be on, which is a different thing.
+`target_dir` is `<ORCH_DIR>/targets/slot-<n>`. This says nothing about `SLOTS=1`: that bounds
+**agents**, not issues in flight (§5), and a slot an agent already holds (`reviewing`, `turns`,
+`node`) is kept exactly as it is.
 
 ## `contested` — 30 files, 21 of them by two or more units of **ours**
 
@@ -149,12 +151,12 @@ in flight (§5), and a slot an agent already holds (`reviewing`, `turns`, `node`
 | `tests/test_tools.py` | #341, #369 |
 
 `src/edit/mod.rs` has **six** units on it — the plan's claim that `#299` is un-startable today is
-measured, and it did not get better: two more of our PRs touched the file after the brief was
-written. Units are open PRs (files from the snapshot) plus worktree branches with no open PR (files
-from `git diff` against the merge base); a published branch is counted **once**, as its PR, not
-twice. His PRs count too — a file he is on is not startable either — which is why 9 of the 30 have
-only one unit of ours. A unit's files come from the snapshot when GitHub has them, from git
-otherwise (his `#158`/`#286`/`#372`/`#373`/`#374`/`#381` branches are not fetched locally, only
+measured, and it got worse, not better: the brief named #356 and #358, and #368, #377 and #378 have
+touched the same file since. Units are open PRs (files from the snapshot) plus worktree branches with
+no open PR (files from `git diff` against the merge base); a published branch is counted **once**, as
+its PR, not twice. His PRs count too — a file he is on is not startable either — which is why 9 of
+the 30 have only one unit of ours. A unit's files come from the snapshot when GitHub has them, from
+git otherwise (his `#158`/`#286`/`#372`/`#373`/`#374`/`#381` branches are not fetched locally, only
 `ls-remote`'s sha is).
 
 ## What the rules got wrong against the real data
@@ -163,9 +165,12 @@ Each of these is a place where the brief's text and the machine disagree; I chos
 
 1. **15 PRs is now 16.** `#354`, `#355`, `#357` and `#360` were **merged** on 2026-12-01 (10:04–11:18)
    and `#381` (`ci/coderabbit-once`, his) appeared: 16 open, 9 ours (the 9 in the plan are all still
-   ours). 18 issues is exact; "12 worktrees" is 12 **with a branch** plus the detached `m0-measure`.
+   ours). 18 issues and 12 worktrees are exact — but the worktrees only became 12 while this ran:
+   the 14:56 read had a 13th, the detached `m0-measure` scratch at `07c2243`, which another session
+   pruned at ~15:05. The fixture and this table are the read of 15:05.
    ```bash
    gh api "repos/TomasDJo/solidcraft-woodwork/pulls?state=open&per_page=100" --jq 'length'   # 16
+   git -C ~/Projects/solidcraft-woodwork worktree list --porcelain | grep -c '^worktree'      # 15: 12 under WT_DIR
    ```
 
 2. **"Two branches with commits and no PR" is three, and one of them is finished.** `fix/359`'s PR
@@ -231,15 +236,16 @@ Each of these is a place where the brief's text and the machine disagree; I chos
    unknown is not green, so the selector should read `0` only when the queue exists — the field has
    no way to say "not read" and I did not invent one. Worth a contract note when M3 and M8 meet.
 
-## Tests — 26, offline
+## Tests — 28, offline
 
-`python3 -m unittest discover -s tests -p 'test_adopt.py'` → **26 passed**.
+`python3 -m unittest discover -s tests -p 'test_adopt.py'` → **28 passed**.
 
-- `RealShape` (7): the real 2026-12-01 fixture — the six named verdicts; #259/#299 as branch claims;
+- `RealShape` (11): the real 2026-12-01 fixture — the six named verdicts; #259/#299 as branch claims;
   18/16/9 counts and the exact set of our PRs; 12 branch worktrees (9 published, 3 not); #356 stale
   and #298 taken-not-free; `src/edit/mod.rs` contested by #356 and #358; a clean dry run writes
   nothing; two write runs leave `state.json` **byte-identical** and `history.jsonl` unchanged, with
-  12 slots; a slot in `reviewing` keeps its state, node and turns.
+  12 slots; a slot in `reviewing` keeps its state, node and turns; a slot for a branch that is gone
+  is **reported, not pruned**; an issue that is no longer open leaves `issues.json`.
 - `Rules` (8): a **draft PR of ours is taken, not free** (and `holds: waiting`); a branch behind
   develop is taken and orphan, not free; local head ≠ fork head → **collision, exit 0** plus a §7.5
   warning; a `needs_design` ruling beats a leftover branch; `blocked` while the blocker is open,
@@ -254,7 +260,7 @@ Each of these is a place where the brief's text and the machine disagree; I chos
 
 ```bash
 cd /home/user/Projects/woodwork-orch
-ORCH_DIR=$(mktemp -d) python3 -m unittest discover -s tests -p 'test_adopt.py'   # 26 OK
+ORCH_DIR=$(mktemp -d) python3 -m unittest discover -s tests -p 'test_adopt.py'   # 28 OK
 python3 bin/gitfacts.py | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d["errors"],len(d["worktrees"]),len(d["branches"]))'
 python3 bin/adopt.py --dry-run       # the real classification, the real live git read, writes nothing
 ```
@@ -278,10 +284,25 @@ ORCH_DIR=$d python3 bin/adopt.py && md5sum "$d/state.json" && ORCH_DIR=$d python
   #297 waits for #299, #299 waits for the 6 units on `src/edit/mod.rs`, #261 needs a design, #301 is
   not work, #125 is his. With `MAX_OPEN_PRS=6` and 9 of ours open, the loop has to be working the
   open PRs anyway (§plan decision 2) — adoption makes that measurable rather than debatable.
-- **Adoption does not delete or touch anything**: it never removes a slot whose branch is gone (a
-  stale slot is reported, not pruned), and it never drops an issue that is no longer open — it does
-  **not** prune the state, although `state/issues.json` is a cache and a closed issue left there
-  reads as open. If pruning is wanted, it needs a rule about `reads` in flight; not invented here.
+- **Adoption does not delete anything, but `issues`/`prs` are replaced, not merged**: the file that
+  is written is exactly the open snapshot, so a closed issue **leaves** `issues.json` on the next run
+  (tested) — right per §7.1 (GitHub is the truth), and it means a merged issue's `reads` and notes go
+  with it. Slots are the opposite: a slot whose branch has no worktree any more is **kept and
+  reported** as a warning, never pruned, so a number is never silently handed to another branch. If
+  pruning issues is not wanted, the alternative is a `closed_at` field and a `state: closed` entry;
+  not invented here.
+- **`bin/adopt.py` was edited by another session at 14:59:56, one second after this agent's last
+  write**: the change is `orphan` → `waiting` instead of `working` (with the §5 reasoning above). I
+  kept it — it is the better reading — and `test_a_slot_for_a_branch_that_is_gone_is_reported_not_pruned`
+  now pins it. Nothing else in the file differs from what this agent wrote. Another session also
+  committed the tree mid-flight (73e9a2f, cc6bbac), so the last edits of this task are **uncommitted**
+  in the working tree (`bin/adopt.py`, `tests/test_adopt.py`, the gitfacts fixture and this report).
+- **`bin/select.py` (M8) re-derives the verdict and only falls back to adopt's**: its `classify()`
+  repeats the deps rulings and checks `blocked` before `issue["verdict"]`, and its `blocked` arm does
+  not ask whether the blocker is still open — today that agrees with adopt (#299 is open), the day
+  #299 closes it would keep saying `blocked` where adopt says `taken`. The contracts say it: a rule
+  that lives in two scripts stops being a rule and becomes a rumour. Adopt already writes `verdict`
+  per issue; the selector should read it rather than classify again.
 - **`bin/snapshot.py` (M2) and `bin/triage.py` (M3) landed while this was written**; adopt consumes
   their real output (16 PRs, 16 findings) and the shape matched on the first run, no adapter.
 - **Two orders differ on #261 only** (see 3). If the maintainer prefers the brief's literal order,
