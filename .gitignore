@@ -1,0 +1,13 @@
+# Runtime state: it belongs to ONE machine and is regenerated (docs/contracts.md)
+state/
+state.json
+history.jsonl
+locks/
+gates/
+targets/
+logs/
+sessions/
+config.env
+__pycache__/
+*.pyc
+*.bak
