@@ -142,6 +142,17 @@ def check_links(run, wt: Path) -> Result:
                   [f"{l['pointer']}: {l['reason']}" for l in broken])
 
 
+def check_base(run, wt: Path, diff_base: str, base: str) -> Result:
+    """How far behind the base this branch is. A warning: it needs a rebase, not a fix."""
+    rc, out = run(["git", "rev-list", "--count", f"{diff_base}..{base}"], wt)
+    if rc != 0 or not out.strip().isdigit():
+        return Result("base", "skip", "the distance to the base could not be read")
+    behind = int(out.strip())
+    if behind == 0:
+        return Result("base", "ok", f"up to date with {base}")
+    return Result("base", "warn", f"{behind} commit(s) behind {base}: rebase before publishing")
+
+
 def check_examples(run, wt: Path, base: str) -> Result:
     rc, out = run(["git", "diff", "--name-only", base, "--", "examples/"], wt)
     if rc != 0:
@@ -200,6 +211,12 @@ def run_gate(worktree: Path, base: str = "origin/develop", run=None, cap: int | 
     run = run or Runner()
     cap = cap or int(os.environ.get("MANIFEST_CAP", budget.CAP))
     wt = Path(worktree).resolve()
+    # The change is what THIS branch changed. Diffing against a base that moved shows the base's
+    # own commits as if they were ours: measured 2026-12-01, a branch 14 commits behind read
+    # `examples/` and `docs/banner.png` as changed. The merge-base is the truthful base; being
+    # behind is reported as its own check, never as a red.
+    mb_rc, mb_out = run(["git", "merge-base", base, "HEAD"], wt)
+    diff_base = mb_out.strip() if mb_rc == 0 and mb_out.strip() else base
     checks = [
         ("clean", lambda: check_clean(run, wt, base)),
         ("fmt", lambda: check_cargo("cargo fmt", ["cargo", "fmt", "--check"], run, wt)),
@@ -208,10 +225,11 @@ def run_gate(worktree: Path, base: str = "origin/develop", run=None, cap: int | 
                                        run, wt)),
         ("test", lambda: check_cargo("cargo test", ["cargo", "test", "--quiet"], run, wt)),
         ("budget", lambda: check_budget(run, wt, base, cap)),
-        ("examples", lambda: check_examples(run, wt, base)),
-        ("generated", lambda: check_generated(run, wt, base)),
+        ("base", lambda: check_base(run, wt, diff_base, base)),
+        ("examples", lambda: check_examples(run, wt, diff_base)),
+        ("generated", lambda: check_generated(run, wt, diff_base)),
         ("links", lambda: check_links(run, wt)),
-        ("docs", lambda: check_docs(run, wt, base)),
+        ("docs", lambda: check_docs(run, wt, diff_base)),
     ]
     results = []
     for name, fn in checks:

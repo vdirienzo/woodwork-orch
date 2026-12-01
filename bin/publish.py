@@ -79,6 +79,7 @@ class Ctx:
     message: str | None = None
     dry_run: bool = False
     draft: bool = False
+    update: bool = False
     run: Runner = field(default=real_run)
 
     def git(self, *args, check=True) -> str:
@@ -146,19 +147,27 @@ def publish(ctx: Ctx) -> dict:
     if not files:
         raise Stop(1, "the branch changes nothing against its base")
 
-    # 2. idempotence: never a second PR for the same head
+    # 2. idempotence: never a second PR for the same head. With --update, an existing PR is the
+    #    point: it is the fix round, and the branch is squashed and pushed under it.
     existing = find_open_pr(ctx)
-    if existing:
+    if existing and not ctx.update:
         got = read_body(ctx, existing)
         return {"published": False, "existing": True, "number": existing,
                 "body_matches": got.strip() == ctx.body.strip(), "files": files}
 
     head = ctx.git("rev-parse", "HEAD")
-    if ctx.reviewed_sha and ctx.reviewed_sha != head:
+    if ctx.reviewed_sha and ctx.reviewed_sha != head and not ctx.update:
         raise Stop(6, f"HEAD is {head[:12]}, the reviewed sha is {ctx.reviewed_sha[:12]}")
-    if ctx.expect_remote and ctx.expect_remote != head and not ctx.dry_run:
-        raise Stop(6, f"the local head {head[:12]} is not the sha this orchestrator pushed "
-                      f"({ctx.expect_remote[:12]}): another writer may be on the branch")
+    # The shared truth is the FORK's head, not the local one (contracts §7.5): an update
+    # legitimately has a local head the fork does not carry yet.
+    rc, remote = ctx.run(["git", "ls-remote", "--heads", ctx.fork_remote, ctx.branch],
+                         ctx.worktree)
+    if rc != 0:
+        raise Stop(6, f"could not read the fork: {remote.strip()[:200]}")
+    remote_sha = remote.split()[0] if remote.strip() else ""
+    if ctx.expect_remote is not None and remote_sha != ctx.expect_remote:
+        raise Stop(6, f"the fork's head is {remote_sha[:12] or 'absent'}, expected "
+                      f"{ctx.expect_remote[:12]}: another writer may be on the branch")
 
     # 3. the squash, on the merge-base
     merge_base = ctx.git("merge-base", "HEAD", ctx.base)
@@ -172,7 +181,7 @@ def publish(ctx: Ctx) -> dict:
         ctx.git("add", "-A")
         ctx.git("commit", "-m", message)
     new_head = ctx.git("rev-parse", "HEAD")
-    if ctx.reviewed_sha:
+    if ctx.reviewed_sha and not ctx.update:
         diff = ctx.git("diff", "--stat", ctx.reviewed_sha, new_head, check=False)
         if diff:
             raise Stop(1, "the squashed tree is not the reviewed tree:\n" + diff[:800])
@@ -193,6 +202,10 @@ def publish(ctx: Ctx) -> dict:
         raise Stop(6, f"could not read the fork back: {out.strip()[:200]}")
     if new_head not in out:
         raise Stop(1, f"the fork does not carry {new_head[:12]}: {out.strip()[:200]}")
+
+    if existing:
+        return {"updated": True, "number": existing, "head": new_head, "files": files,
+                "url": f"https://github.com/{ctx.upstream}/pull/{existing}"}
 
     # 5. the body, before it exists anywhere
     why = validate_body(ctx.body, files)
@@ -233,7 +246,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--worktree", required=True)
     ap.add_argument("--branch", required=True)
     ap.add_argument("--title", required=True)
-    ap.add_argument("--body-file", required=True)
+    ap.add_argument("--body-file")
     ap.add_argument("--issue")
     ap.add_argument("--message")
     ap.add_argument("--reviewed-sha")
@@ -244,13 +257,18 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--fork-remote", default=os.environ.get("FORK_REMOTE", "fork"))
     ap.add_argument("--fork-owner", default="vdirienzo")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--update", action="store_true",
+                    help="a fix round on an open PR: squash and push under it, never create")
     ap.add_argument("--draft", action="store_true",
                     help="open it as the claim; a later node passes it to ready")
     a = ap.parse_args(argv)
-    body = Path(a.body_file).read_text(encoding="utf-8")
+    body = Path(a.body_file).read_text(encoding="utf-8") if a.body_file else ""
+    if not a.update and not a.body_file:
+        print("publish: --body-file is required to open a pull request", file=sys.stderr)
+        return 2
     ctx = Ctx(Path(a.worktree).resolve(), a.branch, a.base, a.upstream, a.fork_remote,
               a.fork_owner, a.title, body, a.issue, a.reviewed_sha, a.expect_remote,
-              a.message, a.dry_run, a.draft)
+              a.message, a.dry_run, a.draft, a.update)
     try:
         res = publish(ctx)
     except Stop as s:

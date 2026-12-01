@@ -25,6 +25,8 @@ class Fake:
         self.seen.append(key)
         for needle, reply in self.replies:
             if needle in key:
+                if isinstance(reply, list):
+                    return reply.pop(0) if len(reply) > 1 else reply[0]
                 return reply
         return 0, ""
 
@@ -46,7 +48,8 @@ def happy(**extra):
         ("git merge-base", (0, "bbb222\n")),
         ("git merge-base --is-ancestor", (0, "")),
         ("git rev-list --count", (0, "1\n")),
-        ("git ls-remote --heads fork fix/298-spec-migration", (0, "aaa111\trefs/heads/x\n")),
+        ("git ls-remote --heads fork fix/298-spec-migration",
+         [(0, "aaa111\trefs/heads/x\n"), (0, "aaa111\trefs/heads/x\n")]),
         ("pr list", (0, "[]")),
         ("pr create", (0, "https://github.com/TomasDJo/solidcraft-woodwork/pull/400\n")),
         ("pulls/400 --jq .body", (0, BODY)),
@@ -85,9 +88,13 @@ class Preconditions(unittest.TestCase):
         self.assertEqual(e.exception.code, 6)
 
     def test_a_moved_remote_head_is_unknown_and_stops(self):
-        f = Fake(happy())
+        f = Fake([("git diff --name-only develop...HEAD", (0, "src/edit/mod.rs\n")),
+                  ("git merge-base --is-ancestor", (0, "")),
+                  ("git ls-remote --heads fork fix/298-spec-migration",
+                   (0, "ccc333\trefs/heads/x\n")),
+                  ("pr list", (0, "[]"))])
         with self.assertRaises(publish.Stop) as e:
-            publish.publish(ctx(f, expect_remote="ccc333"))
+            publish.publish(ctx(f, expect_remote="aaa111", reviewed_sha=None))
         self.assertEqual(e.exception.code, 6)
         self.assertIn("another writer", str(e.exception))
 
@@ -103,6 +110,50 @@ class Idempotence(unittest.TestCase):
         self.assertEqual(res["number"], 377)
         self.assertTrue(res["body_matches"])
         self.assertFalse(any("pr create" in c for c in f.seen))
+
+
+class Update(unittest.TestCase):
+    """A fix round on an open PR: squash and push under it, never open a second one."""
+
+    def update_ctx(self, fake, **kw):
+        return ctx(fake, update=True, body="", **kw)
+
+    def test_an_existing_pr_is_updated_instead_of_refused(self):
+        f = Fake([("git diff --name-only develop...HEAD", (0, "src/cutlist/mod.rs\n")),
+                  ("git rev-parse HEAD", (0, "eee555\n")),
+                  ("git merge-base", (0, "bbb222\n")),
+                  ("git merge-base --is-ancestor", (0, "")),
+                  ("git rev-list --count", (0, "1\n")),
+                  ("git push", (0, "ok")),
+                  ("git ls-remote", [(0, "aaa111\trefs/heads/x\n"),
+                                     (0, "eee555\trefs/heads/x\n")]),
+                  ("pr list", (0, '[{"number": 340}]'))])
+        res = publish.publish(self.update_ctx(f))
+        self.assertTrue(res["updated"])
+        self.assertEqual(res["number"], 340)
+        self.assertFalse(any("pr create" in c for c in f.seen))
+
+    def test_the_update_squashes_on_the_merge_base_without_a_reviewed_sha(self):
+        f = Fake([("git diff --name-only develop...HEAD", (0, "src/cutlist/mod.rs\n")),
+                  ("git rev-parse HEAD", (0, "eee555\n")),
+                  ("git merge-base", (0, "bbb222\n")),
+                  ("git merge-base --is-ancestor", (0, "")),
+                  ("git rev-list --count", (0, "2\n")),
+                  ("git push", (0, "ok")),
+                  ("git ls-remote", [(0, "aaa111\trefs/heads/x\n"),
+                                     (0, "eee555\trefs/heads/x\n")]),
+                  ("pr list", (0, '[{"number": 340}]'))])
+        publish.publish(self.update_ctx(f, reviewed_sha="aaa111"))
+        self.assertIn("git reset --soft bbb222", f.seen)
+        self.assertFalse(any("git diff --stat aaa111" in c for c in f.seen))
+
+    def test_an_update_still_needs_a_body_to_open_one(self):
+        import subprocess, sys
+        r = subprocess.run([sys.executable, str(Path(__file__).resolve().parent.parent
+                                                 / "bin" / "publish.py"),
+                            "--worktree", "/tmp", "--branch", "b", "--title", "t"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
 
 
 class Squash(unittest.TestCase):
@@ -204,9 +255,9 @@ class Failures(unittest.TestCase):
         self.assertEqual(e.exception.code, 1)
 
     def test_the_fork_is_read_back(self):
-        f = Fake(happy(**{"git ls-remote": (0, "ddd444\trefs/heads/x\n")}))
+        f = Fake(happy(**{"git ls-remote": [(0, ""), (0, "ddd444\trefs/heads/x\n")]}))
         with self.assertRaises(publish.Stop) as e:
-            publish.publish(ctx(f))
+            publish.publish(ctx(f, expect_remote=None))
         self.assertIn("does not carry", str(e.exception))
 
     def test_gh_create_failing_is_a_real_failure(self):

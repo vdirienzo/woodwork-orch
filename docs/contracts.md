@@ -237,8 +237,13 @@ A **truncated listing is never written to the snapshot**: the snapshot keeps the
 4. **`dist/` is stale by nature.** Any manifest measurement rebuilds first; never read the
    committed `dist/`.
 5. **A branch that another writer may have moved.** Before squashing or force-pushing, compare
-   `git ls-remote --heads fork <branch>` with the `sha_pushed` this orchestrator recorded. If it
-   differs, stop with `6` and report: another session (or a human) is on that branch.
+   `git ls-remote --heads fork <branch>` with the sha this orchestrator expects there. If it
+   differs, stop with `6` and report: another session (or a human) is on that branch. The truth is
+   the **fork's** head, not the local one: a fix round legitimately has a local head the fork does
+   not carry yet.
+6. **Two modes, one entry point.** `bin/publish.py` opens a pull request (idempotent by head,
+   body validated first) and `--update` squashes and pushes a fix round **under an existing one**;
+   it never opens a second pull request for the same head.
 
 ## 8. Claims
 
