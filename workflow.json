@@ -1,0 +1,436 @@
+{
+  "version": 1,
+  "name": "woodwork-orch",
+  "description": "The life of an issue or a pull request in the Woodwork orchestrator: from the sweep to the merge. Declared here, not remembered in whoever is on duty.",
+  "why_json": "The other orchestrator declares its graph in YAML and reads it with a parser it does not own. Here the graph is JSON: stdlib only, diffable, and the validator cannot disagree with the reader about what a line means.",
+  "senales": [
+    "behind_develop",
+    "blocked_on_a_human",
+    "branch_pushed",
+    "claim_ours",
+    "e2e_gate_enabled",
+    "e2e_green",
+    "gate_green",
+    "gate_red",
+    "gate_unknown",
+    "issue_briefed",
+    "issues_free",
+    "paused",
+    "pr_merged",
+    "pr_open_ours",
+    "question_answered",
+    "review_green",
+    "review_red",
+    "slot_idle",
+    "slot_working",
+    "snapshot_fresh_or_forced",
+    "snapshot_stale",
+    "state_stale",
+    "tasks_new",
+    "tree_matches_review",
+    "triage_stale"
+  ],
+  "estado": {
+    "state_json": "state.json",
+    "snapshot": "state/snapshot.json",
+    "queue": "state/queue.json",
+    "paused_marker": "locks/loop-paused"
+  },
+  "nodos": [
+    {
+      "id": "snapshot",
+      "titulo": "One read of GitHub, reused by every node",
+      "kind": "script",
+      "script": "bin/snapshot.py",
+      "reads": [
+        "GitHub: issues, PRs, files, comments, reviews, checks"
+      ],
+      "writes": [
+        "state/snapshot.json"
+      ],
+      "precondiciones": [
+        "snapshot_stale"
+      ],
+      "si_falla": "retry",
+      "cron_job": null,
+      "implemented": true
+    },
+    {
+      "id": "adopt",
+      "titulo": "Reconcile what already exists: worktrees, branches, PRs, issues",
+      "kind": "script",
+      "script": "bin/adopt.py",
+      "reads": [
+        "state/snapshot.json",
+        "git worktree list",
+        "git ls-remote fork",
+        "deps.json"
+      ],
+      "writes": [
+        "state/issues.json",
+        "state/prs.json",
+        "state/slots/*.json"
+      ],
+      "precondiciones": [
+        "state_stale"
+      ],
+      "si_falla": "escalate",
+      "cron_job": null,
+      "implemented": true
+    },
+    {
+      "id": "triage",
+      "titulo": "CodeRabbit's three sources and the maintainer's comments become tasks",
+      "kind": "script",
+      "script": "bin/triage.py",
+      "reads": [
+        "state/snapshot.json",
+        "state/prs.json"
+      ],
+      "writes": [
+        "state/queue.json"
+      ],
+      "precondiciones": [
+        "triage_stale"
+      ],
+      "si_falla": "retry",
+      "cron_job": "woodwork-watch",
+      "implemented": true
+    },
+    {
+      "id": "select",
+      "titulo": "The next thing worth an agent: a free issue, or an open PR that needs work",
+      "kind": "script",
+      "script": "bin/select.py",
+      "reads": [
+        "state/issues.json",
+        "state/prs.json",
+        "state/queue.json",
+        "deps.json"
+      ],
+      "writes": [
+        "state/selection.json"
+      ],
+      "precondiciones": [
+        "slot_idle"
+      ],
+      "si_falla": "wait",
+      "cron_job": null,
+      "implemented": true
+    },
+    {
+      "id": "claim",
+      "titulo": "Claim: a draft PR (visible, survives the machine) or a branch",
+      "kind": "script",
+      "script": "bin/claim.py",
+      "reads": [
+        "state/selection.json",
+        "state/snapshot.json"
+      ],
+      "writes": [
+        "state/prs.json",
+        "state/issues.json"
+      ],
+      "precondiciones": [
+        "issues_free"
+      ],
+      "si_falla": "discard",
+      "cron_job": null,
+      "implemented": false
+    },
+    {
+      "id": "brief",
+      "titulo": "The brief the agent reads: issue body verbatim, area doc, the commands that verify",
+      "kind": "agent",
+      "script": null,
+      "reads": [
+        "the issue body, verbatim",
+        "docs/dev/<area>.md of the product",
+        "docs/contracts.md"
+      ],
+      "writes": [
+        "briefs/<task>.md"
+      ],
+      "precondiciones": [
+        "claim_ours"
+      ],
+      "si_falla": "escalate",
+      "cron_job": null,
+      "implemented": false
+    },
+    {
+      "id": "implement",
+      "titulo": "TDD: the failing test first, then the smallest fix, one commit, pushed to the fork",
+      "kind": "agent",
+      "script": null,
+      "reads": [
+        "briefs/<task>.md"
+      ],
+      "writes": [
+        "the branch in the fork"
+      ],
+      "precondiciones": [
+        "issue_briefed",
+        "slot_working"
+      ],
+      "si_falla": "retry",
+      "reintentos_max": 2,
+      "si_falla_tras_reintentos": "escalate",
+      "cron_job": null,
+      "implemented": false
+    },
+    {
+      "id": "review",
+      "titulo": "A second agent: the spec verdict and the quality verdict, findings by severity",
+      "kind": "agent",
+      "script": null,
+      "reads": [
+        "the diff",
+        "briefs/<task>.md",
+        "reports/<task>-report.md",
+        "docs/dev/<area>.md"
+      ],
+      "writes": [
+        "reports/<task>-review.md"
+      ],
+      "precondiciones": [
+        "branch_pushed"
+      ],
+      "si_falla": "escalate",
+      "cron_job": null,
+      "implemented": false
+    },
+    {
+      "id": "gate",
+      "titulo": "Fast gate: fmt, clippy -D warnings, unit tests, packed manifest, examples diff, docs anchors",
+      "kind": "script",
+      "script": "bin/gate.py",
+      "reads": [
+        "the worktree",
+        "origin/develop"
+      ],
+      "writes": [
+        "gates/<slot>/fast.json"
+      ],
+      "precondiciones": [
+        "review_green"
+      ],
+      "si_falla": "retry",
+      "cron_job": null,
+      "implemented": true
+    },
+    {
+      "id": "gate-e2e",
+      "titulo": "The full suite, one at a time: build.py with the real CLI",
+      "kind": "script",
+      "script": "bin/gate_e2e.py",
+      "reads": [
+        "the worktree",
+        "the fast gate verdict"
+      ],
+      "writes": [
+        "gates/<slot>/e2e.json"
+      ],
+      "precondiciones": [
+        "gate_green",
+        "e2e_gate_enabled"
+      ],
+      "si_falla": "retry",
+      "compilacion_pesada": true,
+      "cron_job": "woodwork-gate-e2e",
+      "implemented": false
+    },
+    {
+      "id": "rebase",
+      "titulo": "develop moved: rebase or merge, and prove the tree still is what was reviewed",
+      "kind": "script",
+      "script": "bin/rebase.py",
+      "reads": [
+        "git merge-base",
+        "origin/develop"
+      ],
+      "writes": [
+        "the branch in the fork"
+      ],
+      "precondiciones": [
+        "behind_develop"
+      ],
+      "si_falla": "escalate",
+      "cron_job": null,
+      "implemented": false
+    },
+    {
+      "id": "publish",
+      "titulo": "Squash to one commit, verify the tree, open the PR with a body that passes pr-checks",
+      "kind": "script",
+      "script": "bin/publish.py",
+      "reads": [
+        "the worktree",
+        "state/prs.json",
+        "git ls-remote fork"
+      ],
+      "writes": [
+        "the pull request",
+        "state/prs.json"
+      ],
+      "precondiciones": [
+        "gate_green",
+        "e2e_green",
+        "tree_matches_review"
+      ],
+      "si_falla": "escalate",
+      "cron_job": null,
+      "implemented": true
+    },
+    {
+      "id": "ask",
+      "titulo": "A decision the agent cannot take: comment in the thread, park, resume on the answer",
+      "kind": "agent",
+      "script": null,
+      "reads": [
+        "the open question",
+        "the thread"
+      ],
+      "writes": [
+        "state/answers.json",
+        "a comment on the PR"
+      ],
+      "precondiciones": [
+        "blocked_on_a_human"
+      ],
+      "si_falla": "wait",
+      "cron_job": null,
+      "implemented": false
+    },
+    {
+      "id": "close",
+      "titulo": "Merged or abandoned: free the worktree and the target dir, release the lock, write the ledger",
+      "kind": "script",
+      "script": "bin/close_slot.py",
+      "reads": [
+        "state/prs.json",
+        "state/slots/*.json"
+      ],
+      "writes": [
+        "locks",
+        "state/slots/*.json",
+        "history.jsonl"
+      ],
+      "precondiciones": [
+        "pr_merged"
+      ],
+      "si_falla": "retry",
+      "cron_job": "woodwork-wave",
+      "implemented": false
+    }
+  ],
+  "flujo": {
+    "orden": [
+      "snapshot",
+      "adopt",
+      "triage",
+      "select",
+      "claim",
+      "brief",
+      "implement",
+      "review",
+      "gate",
+      "gate-e2e",
+      "rebase",
+      "publish",
+      "ask",
+      "close"
+    ],
+    "aristas": [
+      {
+        "de": "snapshot",
+        "a": "adopt",
+        "si": "snapshot_fresh_or_forced"
+      },
+      {
+        "de": "adopt",
+        "a": "triage",
+        "si": "snapshot_fresh_or_forced"
+      },
+      {
+        "de": "triage",
+        "a": "select"
+      },
+      {
+        "de": "select",
+        "a": "claim",
+        "si": "issues_free"
+      },
+      {
+        "de": "claim",
+        "a": "brief",
+        "si": "claim_ours"
+      },
+      {
+        "de": "brief",
+        "a": "implement",
+        "si": "issue_briefed"
+      },
+      {
+        "de": "implement",
+        "a": "review",
+        "si": "branch_pushed"
+      },
+      {
+        "de": "implement",
+        "a": "ask",
+        "si": "blocked_on_a_human"
+      },
+      {
+        "de": "ask",
+        "a": "implement",
+        "si": "question_answered"
+      },
+      {
+        "de": "review",
+        "a": "implement",
+        "si": "review_red"
+      },
+      {
+        "de": "review",
+        "a": "gate",
+        "si": "review_green"
+      },
+      {
+        "de": "gate",
+        "a": "implement",
+        "si": "gate_red"
+      },
+      {
+        "de": "gate",
+        "a": "gate-e2e",
+        "si": "gate_green"
+      },
+      {
+        "de": "gate-e2e",
+        "a": "publish",
+        "si": "e2e_green"
+      },
+      {
+        "de": "publish",
+        "a": "rebase",
+        "si": "behind_develop"
+      },
+      {
+        "de": "publish",
+        "a": "triage",
+        "si": "pr_open_ours"
+      },
+      {
+        "de": "triage",
+        "a": "close",
+        "si": "pr_merged"
+      },
+      {
+        "de": "close",
+        "a": "select",
+        "si": "slot_idle"
+      }
+    ]
+  }
+}

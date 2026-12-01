@@ -57,6 +57,29 @@ Between 2026-11-30 and 2026-12-01 the maintainer rewrote nine issue bodies and c
 issues. A brief built on an older body is invalid: the snapshot keeps a `sha256` of every body
 and a change re-opens the brief.
 
+## A headless run needs a model with credit, and a zero exit proves nothing
+
+Measured on 2026-12-01 17:54 UTC: `opencode run --standalone --auto --format json` with the
+machine's default model answered `provider.quota` (HTTP 402, "can only afford 8789 of the 64000
+tokens") and with `minimax/MiniMax-M3.1-Flash` answered a 429, "Token Plan usage limit reached".
+**Both came back with exit code 0.** So:
+
+- `bin/dispatch.py` reads the verdict from the **stream** (`"type":"error"` is a failure, and a
+  missing `status:` line is `unknown`), never from the exit code;
+- `MODEL_IMPLEMENT` / `MODEL_REVIEW` must name a model whose provider has credit on this machine;
+  the policy lives in `config.env`, and `bin/preflight.sh` cannot see the quota — the first
+  dispatch is the check.
+
+Until a provider has credit, the orchestrator's durable half works (snapshot, adopt, triage,
+select, gate, publish, the graph) and the dispatching half waits. That is an external limit, not a
+bug in this repo.
+
+## Disk is not the constraint here
+
+The worktrees and target dirs live under `/home` (421 GB, 232 GB free on 2026-12-01), not on the
+47 GB root. A slot's `target/` is about 1–2 GB; the 15-minute e2e and the 30 s plugin limit are the
+real constraints.
+
 ## Nothing here edits the tracked `CLAUDE.md`
 
 It is the upstream's file; editing it pollutes every PR. Agent process notes live in this repo.

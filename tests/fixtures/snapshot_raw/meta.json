@@ -1,0 +1,556 @@
+{
+  "repo": "TomasDJo/solidcraft-woodwork",
+  "captured_at": "2026-12-01T17:48:32Z",
+  "source": "gh api, read-only, replies stored verbatim",
+  "paging": {
+    "issues": "per_page=20, two pages",
+    "pulls": "per_page=100, one page",
+    "files|comments|reviews|check-runs": "per_page=100"
+  },
+  "api_counts": {
+    "issues": 18,
+    "prs": 16
+  },
+  "calls": [
+    {
+      "path": "search/issues?q=repo:TomasDJo/solidcraft-woodwork+is:issue+is:open&per_page=1",
+      "paginate": false
+    },
+    {
+      "path": "search/issues?q=repo:TomasDJo/solidcraft-woodwork+is:pr+is:open&per_page=1",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues?state=open&per_page=20&page=1",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues?state=open&per_page=20&page=2",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls?state=open&per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/380/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/363/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/346/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/335/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/334/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/328/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/306/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/305/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/304/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/301/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/300/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/299/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/298/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/297/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/262/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/261/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/259/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/125/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/381",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/381/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/381/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/381/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/381/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/ed7d7ebc44fa1bf69f455233be5b4455ed29818f",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/ed7d7ebc44fa1bf69f455233be5b4455ed29818f/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/379",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/379/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/379/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/379/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/379/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/a4e3abd566341a59dba4a7468c5c5029f8f52925",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/a4e3abd566341a59dba4a7468c5c5029f8f52925/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/378",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/378/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/378/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/378/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/378/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/61dd2524a339baa132ac1f87517fb5c089bf8e83",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/61dd2524a339baa132ac1f87517fb5c089bf8e83/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/377",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/377/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/377/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/377/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/377/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/de43cbc3b6380f4fb62393af459ac3a181a72a4f",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/de43cbc3b6380f4fb62393af459ac3a181a72a4f/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/374",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/374/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/374/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/374/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/374/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/8bd284228bdc552a2b2b7bb8fb7abd4e7dce735c",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/8bd284228bdc552a2b2b7bb8fb7abd4e7dce735c/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/373",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/373/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/373/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/373/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/373/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/aa81f6fdb7149d79b4fec4852b586a465f2db361",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/aa81f6fdb7149d79b4fec4852b586a465f2db361/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/372",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/372/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/372/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/372/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/372/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/2c2d27a882e91e11032f504b888f5ec75247967a",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/2c2d27a882e91e11032f504b888f5ec75247967a/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/369",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/369/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/369/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/369/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/369/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/ba9f53952715b62d1d940555f63f1ade45140b9a",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/ba9f53952715b62d1d940555f63f1ade45140b9a/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/368",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/368/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/368/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/368/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/368/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/356928c6f2d327cade1955f50eedfddb0dcaaa92",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/356928c6f2d327cade1955f50eedfddb0dcaaa92/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/361",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/361/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/361/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/361/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/361/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/67ac97628139cb1d0cd1bf39db96c8907c4abcd7",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/67ac97628139cb1d0cd1bf39db96c8907c4abcd7/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/358",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/358/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/358/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/358/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/358/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/32a1d9f1eee68236291d4017477d25a6d04a663d",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/32a1d9f1eee68236291d4017477d25a6d04a663d/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/356",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/356/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/356/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/356/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/356/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/6c552e7b6b9a5dd37eb8d50514de3a1acd2910ff",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/6c552e7b6b9a5dd37eb8d50514de3a1acd2910ff/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/341",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/341/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/341/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/341/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/341/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/45e1ec2951c1d9a5e04953b5a0c39e0b3595f68f",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/45e1ec2951c1d9a5e04953b5a0c39e0b3595f68f/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/340",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/340/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/340/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/340/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/340/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/c1418e03e4846e62ec3831e981f3e4a8009d7700",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/c1418e03e4846e62ec3831e981f3e4a8009d7700/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/286",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/286/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/286/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/286/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/286/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/b406d74091a135da0b693b6a4e2dedbc2ff1bb2a",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/b406d74091a135da0b693b6a4e2dedbc2ff1bb2a/check-runs?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/158",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/158/files?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/158/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/pulls/158/reviews?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/issues/158/comments?per_page=100",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/d4cf80768991dfcfeb366ceb9936cd8297c33dc9",
+      "paginate": false
+    },
+    {
+      "path": "repos/TomasDJo/solidcraft-woodwork/commits/d4cf80768991dfcfeb366ceb9936cd8297c33dc9/check-runs?per_page=100",
+      "paginate": false
+    }
+  ]
+}

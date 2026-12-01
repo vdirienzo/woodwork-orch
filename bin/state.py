@@ -104,7 +104,8 @@ def write(name: str, value, action: str | None = None, **fields) -> None:
         try:
             _atomic_write(state_dir() / f"{name}.json", value)
         except OSError as exc:
-            raise SystemExit(6, f"state: cannot write {name}: {exc}") from exc
+            print(f"state: cannot write {name}: {exc}", file=sys.stderr)
+            raise SystemExit(6) from exc
         merge()
         append_history(action or f"write:{name}", **fields)
 
@@ -136,10 +137,27 @@ def merge() -> dict:
     return merged
 
 
+def _read_env_policy() -> dict:
+    """The policy of this machine, from the environment bin/paths.sh exports (contracts §3)."""
+    out = {}
+    for key, cast in (("SLOTS", int), ("MAX_OPEN_PRS", int), ("MAX_TURNS", int),
+                      ("MANIFEST_CAP", int)):
+        if os.environ.get(key):
+            try:
+                out[key] = cast(os.environ[key])
+            except ValueError:
+                pass
+    for key in ("E2E_GATE", "CLAIM_MODE"):
+        if os.environ.get(key):
+            out[key] = os.environ[key]
+    return out
+
+
 def init() -> None:
     for d in ("state", "locks", "gates", "targets", "logs", "briefs", "reports"):
         (root() / d).mkdir(parents=True, exist_ok=True)
-    for name, default in (("policy", {}), ("issues", {}), ("prs", {}), ("queue", []),
+    policy = _read_env_policy()
+    for name, default in (("policy", policy), ("issues", {}), ("prs", {}), ("queue", []),
                           ("answers", {})):
         if not (state_dir() / f"{name}.json").exists():
             _atomic_write(state_dir() / f"{name}.json", default)

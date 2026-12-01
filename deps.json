@@ -1,0 +1,16 @@
+{
+  "blocked_by": {
+    "297": [299],
+    "300": [297]
+  },
+  "not_work": {
+    "301": "the upstream issue carries the asks; vdirienzo cannot close it"
+  },
+  "needs_design": {
+    "261": "the dado grooves need another design",
+    "380": "no spec yet"
+  },
+  "maintainer": {
+    "125": "his own PR #369"
+  }
+}

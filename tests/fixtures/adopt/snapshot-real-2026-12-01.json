@@ -1,0 +1,697 @@
+{
+ "checks": {},
+ "counts": {
+  "issues_open": 18,
+  "prs_open": 16
+ },
+ "fetched_at": "2026-12-01T17:48:34Z",
+ "fixture_note": "captured read-only from the upstream on 2026-12-01 with gh api: issues and pull requests (bodies verbatim, files and closing issues per PR); the three comment maps and checks are empty because adopt.py reads none of them. bin/snapshot.py produces the live one.",
+ "issue_comments": {},
+ "issues": [
+  {
+   "body": "### What you want to make\n\nI just watched your workbench video!  For the tabletop, could you add the option to have a torsion box.  This is how I have been building my workbenches.  Something like the [Paulk-Style](https://www.reddit.com/r/Workbenches/comments/shvwzf/my_paulkstyle_torsion_box_workbench/) bench.\n\n\n\n### How you do it today\n\n_No response_\n\n### Picture or sketch\n\n_No response_",
+   "body_sha256": "22d07c34bd9dedde83d5fcaed18172eae757937fd6d73885190ef5c747db53dd",
+   "comments": 0,
+   "created_at": "2026-12-01T16:32:00Z",
+   "labels": [
+    "enhancement"
+   ],
+   "number": 380,
+   "state": "open",
+   "title": "Torsion Box top option",
+   "updated_at": "2026-12-01T16:32:00Z"
+  },
+  {
+   "body": "## What\nCI runs SolidCraft's own plugin test on the built package, so every Woodwork entry is run on the real host, with the app's limits, on every PR. An entry nobody tests fails the build.\n\n## Why\nSolidCraft 0.52 added `solidcraft-cli plugin test <folder|plugin.zip> [--json] [--out DIR] [--require-cases]`. It installs the package with the app's installer in a scratch folder and runs the cases in its `tests/*.json` through `plugin.run`. Our `tests/test_*.py` drive the CLI through our own harness; this check is SolidCraft's, so a change in how SolidCraft installs or runs plugins shows up in our CI. The case format is in SolidCraft's docs: `docs/plugins.md`, section \"Checking and testing a plugin\", and `docs/book/src/dev/plugins.md`.\n\n## Behaviour\n- New folder `tests/cases/` with one or more `*.json` cases per entry in `plugin.json`, 17 entries: `cabinet material panel base bolts worktop cutlist drawing rebuild` and the 8 `settings-*` entries.\n- Each case names the entry, its parameters (or a fixture design for entries that work on an existing one, such as `material`, `panel`, `base`, `bolts`, `worktop`, `cutlist`, `drawing` and `rebuild`), and what to expect:\n  - `cabinet` with its defaults: no error, and `inspect.measure` of the cabinet gives the default width, height and depth from `plugin.json`'s `cabinet` entry.\n  - Each `settings-*` entry with its defaults: no error.\n  - Every other entry: no error, plus at least one value from the reply or from `inspect.measure`.\n- `build.py`, after packaging, copies `tests/cases/*.json` into `dist/woodwork/tests/`. They stay out of the zip, so users don't get them.\n- `.github/workflows/build.yml` runs `solidcraft-cli plugin test dist/woodwork --require-cases` after `python build.py`, and the job fails when it fails.\n- Run it on `dist/woodwork`, the packed folder, not the repo root: the repo's indented `plugin.json` is over the 64 KiB limit. Only the packed one fits.\n\n## Where\n`tests/cases/*.json` (new), `build.py` (`package()`), `.github/workflows/build.yml`, and a line in `CONTRIBUTING.md` on adding a case for a new entry.\n\n## Out of scope\nReplacing or shortening `tests/test_*.py`. Cases for every option of every entry: one case per entry is enough here.\n\n## Tests\nCI's new step passes on this PR. Removing one entry's case makes the step fail with that entry reported as skipped.\r\n",
+   "body_sha256": "83d0a51d70ad7ca8a927002132a9928306c8c3c91b8303a40824a699b079ac0b",
+   "comments": 1,
+   "created_at": "2026-12-01T08:28:06Z",
+   "labels": [
+    "enhancement",
+    "github_actions",
+    "in progress"
+   ],
+   "number": 363,
+   "state": "open",
+   "title": "CI: SolidCraft's plugin test runs every Woodwork entry on the real host",
+   "updated_at": "2026-12-01T15:50:31Z"
+  },
+  {
+   "body": "Found on develop 971c019.\n\n**What happens**\nWhen a cabinet's height carries an expression the user wrote — over a parameter of the design,\nsay `Tall - 100 mm` — and a base with *Keep overall height* changes that height, the plugin\nrewrites the parameter as a plain number. The cabinet keeps the right height but stops following\nwhat it was tied to.\n\n`Kit::parameter_as` (`src/kit/mod.rs:252-264`) knows only the line's expression (`_line`) and the\nrun's group; it does not read the design's expression for the size it is about to rewrite. The\ninformation is there — `edit::merge` reads the height's expression on the #332 branch\n(`src/edit/mod.rs:481-485`) — it is just not used here.\n\n**Steps**\n1. Add a parameter `Tall` to the design, 1000 mm.\n2. Place a cabinet `A` and give its height the expression `Tall - 100 mm` in Parameters.\n3. Set `Tall` to 1200 and run Apply settings. The cabinet is 1100 mm tall.\n4. Add a base with *Keep overall height* = Yes (casters, 170 mm lift).\n5. Set `Tall` to 1400 and run Apply settings.\n\n**Expected**\nThe height keeps its expression and the cabinet follows `Tall`.\n\n**Measured**\n```\nA_height = \"Tall - 100 mm\"   (Tall = 1000 → A is 900 tall)\nTall = 1200                  → A is 1100 tall   ✓\nafter a base with Keep overall height:\nA_height = \"930 mm\"          ← the user's expression is gone\nTall = 1400                  → A stays 1100 tall   ✗\n```\n\nNo test covers this: the tests assert heights, and the height is right.\n",
+   "body_sha256": "f64f4fd358d1e0e028eb4f410751b6a320842e25319c65fd40890af1c9dfd95f",
+   "comments": 1,
+   "created_at": "2026-11-30T18:25:12Z",
+   "labels": [
+    "in progress"
+   ],
+   "number": 346,
+   "state": "open",
+   "title": "Keep overall height: the cabinet's own expression is replaced by a number",
+   "updated_at": "2026-12-01T00:03:36Z"
+  },
+  {
+   "body": "Found on develop 8d1f8c7.\n\n**What happens**\nCalling the Cabinet entry from an AI tool (MCP) without the `selection` field fails with \"Woodwork: is required\". The field name is missing from the message. `selection` is in the schema's `required` list, though for a new cabinet it is optional. Passing `selection: []` works.\n\n**Steps**\n1. Call the Cabinet entry through MCP without `selection`.\n\n**Expected**\nThe call works for a new cabinet.\n\n**Fix options**\n- Drop `selection` from `required` (check whether that moves the pick control in the dialog).\n- Or give it a default.\n\n**Upstream detail**\nThe empty field name in the message comes from SolidCraft, not Woodwork.\r\n",
+   "body_sha256": "f64d273f98a9b98a5eed8d8021162ee6dffd119b7f8ea31bfcb8a53ba59a634f",
+   "comments": 1,
+   "created_at": "2026-11-29T00:11:41Z",
+   "labels": [
+    "bug",
+    "in progress"
+   ],
+   "number": 335,
+   "state": "open",
+   "title": "Cabinet entry from an AI tool fails without selection: \"Woodwork: is required\"",
+   "updated_at": "2026-12-01T10:55:45Z"
+  },
+  {
+   "body": "Found on develop 8d1f8c7.\n\n**What happens**\nThe cut list counts a plain box body, not made by Woodwork (for example a stand-in for a table saw), as a board.\n\n**Steps**\n1. Add a plain box body to the design.\n2. Run the cut list.\n\n**Expected**\nOnly Woodwork parts are listed, or there is a way to leave foreign bodies out.\r\n",
+   "body_sha256": "bab2dab4b3542068f8205c01c4bf2d8874b187753856fbff7f2f27fbab48d6c9",
+   "comments": 1,
+   "created_at": "2026-11-29T00:11:39Z",
+   "labels": [
+    "bug",
+    "in progress"
+   ],
+   "number": 334,
+   "state": "open",
+   "title": "Cut list counts bodies not made by Woodwork as boards",
+   "updated_at": "2026-12-01T00:42:19Z"
+  },
+  {
+   "body": "## What\nA worktop cut-out of any shape, from a sketch: pick a closed sketch on or above the worktop, and Woodwork cuts its outline through every worktop piece it crosses, and cuts it again each time the worktop is made again, following edits to the sketch. A sink outline with rounded corners, a router-table insert or a fence slot no longer has to be cut by hand and lost on the next remake.\n\n## Why\nA hole of any shape in a worktop has to be cut by hand today, and that cut is lost when Base, Apply settings or Worktop run again makes the worktop again (#297). Sink and hob templates are drawn, not rectangles: they have rounded corners.\n\n## Behaviour\n- **Dialog.** Worktop's **Cut-out** (`cutout`) gets a fourth option `sketch`, title **From a sketch**, description \"Cut through the worktop along a closed sketch drawn on or above it.\". A new field `cutout_sketch`, title **Sketch**, description \"Any line of a closed sketch drawn on or above the worktop.\", an array with `maxItems: 1` and `x-solidcraft-selection` `{\"version\": 1, \"accept\": [\"sketch_curve\"]}` (as Cabinet's Line field), shown when `{\"field\": \"cutout\", \"eq\": \"sketch\"}`, right after Cut-out. The opening's size and place fields and the ledge's stay hidden for it.\n- **The cut.** Woodwork reads the picked curve's sketch (`sketch.inspect`, as Place Along a line does) and cuts with the sketch's own profile, arcs and all: one `solid.extrude` of the sketch, `operation: cut`, down through the worktop (from the sketch's plane to 1 mm under the worktop's underside), `targets` every worktop piece whose box the sketch's outline crosses (on runs and on an island alike). Feature `<Name> cut-out`. Where the code itself needs the outline's points (the bounding box below), arcs are chorded with no chord more than 0.5 mm off the arc.\n- **Island joints.** The outline's bounding box is a forbidden rectangle for the split's joints, as the plain cut-out's opening is (`openings`).\n- **Remembered.** The worktop remembers `cutout_sketch` (the pick reference) with its other values, in its metadata and `worktop/<prefix>.json`. Every remake (Worktop run again, Base, Apply settings through Base) reads the sketch again, so an edited sketch gives the edited cut.\n- **Worked example.** A two-piece island top, 38 mm thick, top face at z = 910; a closed sketch on a plane at z = 910 with a 500 x 400 mm rectangle with 30 mm corner radii crossing the joint: both pieces are cut, the extrude 39 mm deep downward; Base run again makes the top again and the cut is there; the sketch's rectangle made 600 long and Worktop run again: the cut is 600 long.\n- **Refusals** (worktop run, `worktop::build`):\n  - Nothing picked: \"pick a line of the cut-out's sketch\".\n  - Not level: \"the cut-out's sketch must be drawn on a level plane\".\n  - Below the top face: \"the cut-out's sketch is below the worktop's top face (910 mm): draw it on or above the top\".\n  - Crossing no piece: \"the cut-out's sketch is not over the worktop\".\n  - Never refused for its shape: arcs, splines and rounded corners are cut as drawn. An outline that is not closed fails in the app's extrude, whose error the run passes on.\n- **Sketch gone.** A remake whose remembered sketch is no longer in the design makes the worktop without the cut-out and says so in the reply: \"the cut-out's sketch is gone: made without the cut-out\". A remake from Base must not fail for it.\n- **Edit, Apply settings, Match, Base.** Worktop has no Edit; running Worktop again with a piece picked shows the remembered pick. Base and Apply settings remake the worktop with it as above.\n- **Old designs.** No worktop has `sketch` today; `none`, `plain` and `rebated` are unchanged.\n\n## Where\n- `src/worktop/mod.rs`: the `sketch` choice in both reads of `cutout`, the extrude, `openings`, the refusals; `kept` and `fields` for `cutout_sketch`.\n- `src/lib.rs`: read the sketch (`sketch.inspect`) for the worktop run and pass it in, as for lines; the \"gone\" case.\n- `plugin.json`: the option and the field (about 70 bytes of manifest for the selection keyword).\n- `docs/usage.md` \"Worktop\"; `docs/dev/worktop.md`.\n\n## Out of scope\n- Later step: several sketches in one pick field, each one's depth from where its plane sits (on or above the top: through; inside the top's thickness: a pocket down to that plane). SolidCraft has no list fields for plugin dialogs, so this issue avoids one.\n- A ledge (rebate) round a sketched cut-out.\n\n## Decided here\n- A remake whose sketch is gone makes the worktop without the cut-out and says so, rather than failing, so Base and Apply settings still run.\n- Refused when the sketch's plane is not level or is below the top face; a pocket from a sketch inside the top is the later step.\n- All worktop pieces the outline crosses are cut, on runs too (the plain cut-out goes into piece 1 only on runs).\n\n## Tests\n- Unit (`src/worktop/tests.rs`): with `cutout: sketch` and a sketch reply, one `solid.extrude` cut with both pieces of an island as targets; the bounding box forbids a joint across it; the four refusals with their exact messages; a missing sketch gives no cut and the reply's sentence.\n- End-to-end (`tests/test_worktop.py`): a closed sketch (rectangle with rounded corners) over an island top split in two: both pieces lose the outline's volume (measured); Base run again: the cut is still there; the sketch edited longer and Worktop run again: the cut follows.\n- Cut list: no change (the worktop pieces are bought by their boxes).\n",
+   "body_sha256": "779630dfbd1de3e3d33d00c14b12634108efb6dfc07644dc16784fc7c2d742ab",
+   "comments": 2,
+   "created_at": "2026-11-28T22:42:37Z",
+   "labels": [
+    "in progress"
+   ],
+   "number": 328,
+   "state": "open",
+   "title": "Worktop: cut-out from a sketch, kept through remakes",
+   "updated_at": "2026-12-01T12:21:23Z"
+  },
+  {
+   "body": "## What\nA box cabinet can have **Back rails** instead of a back panel: one 100 mm rail across the back at the top and one at the bottom, standing upright and flush with the sides' back edges. The cabinet is screwed to the wall through the rails, and saves a back panel.\n\n## Why\nMany frameless base cabinets have no back panel: a back stretcher at the top and one at the bottom are screwed to the wall studs instead. The wall behind stays reachable for pipes and sockets, and the box is still square because the rails are joined to the sides.\n\n## Behaviour\n- **Dialog.** The Back choice (`back`: Woodwork settings' General, and Cabinet's Edit, shown with Mode Auto or Edit as now) gets a fourth option `rails`, title **Back rails**, description \"No back board: a 100 mm rail across the back at the top and the bottom, screwed to the wall.\" Box cabinets only: a corner cabinet takes no `back` (as now). Back thickness is hidden and not used with it, as with None. `back` stays per cabinet with a Settings default (`settings::PER_CABINET`).\n- **Bodies.** No `<Name> Back`, no `Back groove` or `Back rabbet` cut. Instead:\n  - `<Name> Rail back top`: as wide as the inside (`eiw`, plus the dado extension at each end as the top rails have), **board thickness deep**, **100 mm high** (`BACK_RAIL_H`, a constant), its rear face flush with the sides' back edges (y = `d - t` to `d`). Under the Top (its top face at `h - t`); with Top rails (#282) its top face at `h`, flush with the sides' tops, and the flat `Rail back` is not made: this upright rail is the top back rail, no second one. `Rail front` stays as it is.\n  - `<Name> Rail back bottom`: the same size, standing on the Bottom (its lower face at `plinth + t`), rear face flush with the sides' back edges.\n- **Shelves, pins, dividers, drawers** stand in front of the rails: `shelf_d = d - t` (less a panel more behind inset fronts, as now).\n- **Joinery.** The sides into each back rail, one fastener each (`Joint::single`, as the top rails), along Z over the 100 mm, `out` the rail's rear face; scope `CARCASS`. In a dado the rails reach into the sides by the dado depth, as the top rails do. With finger joints the back rails are butted (`joint_by(\"none\")`), as a corner cabinet's T joints are.\n- **Worked example.** 600 wide x 720 high x 560 deep, 18 mm boards, no plinth, Top Full, overlay fronts: `Rail back top` is 564 wide x 18 deep x 100 high at x = 18, y = 542, z = 602 (under the Top at 702); `Rail back bottom` the same at z = 18 (on the Bottom); shelves 542 deep. With Top rails: `Rail back top` at z = 620 (top face at 720), `Rail front` 564 x 100 x 18 at z = 702 as now, no `Rail back`. With a 100 mm plinth board: `Rail back bottom` at z = 118.\n- **Refusals** (in `input::read`):\n  - Too low: the carcass between bottom and top (`h - plinth - 2t`) under 200 mm: \"too low for back rails: the two 100 mm rails would overlap\".\n  - With a cleat or hanging rail (`mount_t > 0`): the existing check takes `rails` too, message unchanged: \"a wall mount board needs a back in a groove or none\".\n- **Edit, Apply settings, Match selected.** Edit can switch a cabinet to or from Back rails (it is already an Edit field). Apply settings follows the setting only where the cabinet's back equals the default it was made with (the existing `PER_CABINET` rule). Match selected does not take the back (as now). Place and the seats are unchanged: the seats are the sides' back corners, not the back panel.\n- **Base and Worktop.** No change: both read the sides (and Worktop the Back only where there is one).\n- **Old designs.** No cabinet has `rails` today, so nothing changes until a user picks it.\n\n## Where\n- `src/cabinet/input.rs`: `back` accepts `rails` (the `matches!` and its message \"back must be none, overlay, groove, rabbet or rails\"), `shelf_d`, the back thickness check skipped for `rails`, the two refusals.\n- `src/cabinet/mod.rs`: `build` (`ebt` 0 for `rails`), the carcass (`Rail back top`, `Rail back bottom`; no flat `Rail back` with Top rails), `carcass_joints`, `BACK_RAIL_H`.\n- `plugin.json`: the `rails` option on Cabinet's `back` and Settings' `back`, Back thickness's visibility.\n- `src/cutlist/mod.rs` `role`: `Rail back top` and `Rail back bottom` banded nowhere (`Edges::None`), grain along the width.\n- `docs/usage.md`: a \"Back rails\" section after \"Back in a rabbet\"; `docs/dev/cabinet.md`.\n\n## Out of scope\n- Wall screws or wall cleats as hardware (the rails are screwed by the user).\n- Back rails on corner cabinets.\n- A taller or lower rail than 100 mm (a setting can come later if asked).\n\n## Decided here\n- Rail names `Rail back top` and `Rail back bottom` in every case, so the cut list and scripts see one name whether or not the cabinet has Top rails.\n- Finger joints: the back rails are butted, as a finger joint in the middle of a side would be a closed mortise.\n\n## Tests\n- Unit (`src/cabinet/tests.rs`): a box with `back: rails` makes `Rail back top` and `Rail back bottom` with the sizes and places of the worked example, no `Back`, no `Back groove`; with `top: rails` no `Rail back` and `Rail back top`'s top face at `_height`; two single joints per side into the back rails; the two refusals with their exact messages.\n- End-to-end (`tests/test_rails.py`): a 600 x 720 x 560 cabinet with Back rails: no `Back` body, the two rails measured 564 x 18 x 100 at the places above; with Top rails as well, three rails in all. Place a second cabinet right of it: the seats still link the two.\n- Cut list: two lines of 564 x 100 (18 mm) for the rails, no back panel line.\n",
+   "body_sha256": "b018f8e166dfd9e65a17d54f1588240d3dfe6680b40770780d15a28359c1598e",
+   "comments": 2,
+   "created_at": "2026-11-28T16:19:14Z",
+   "labels": [
+    "in progress"
+   ],
+   "number": 306,
+   "state": "open",
+   "title": "Back rails: two 100 mm rails instead of a back panel",
+   "updated_at": "2026-12-01T15:38:02Z"
+  },
+  {
+   "body": "## What\nA joinery choice **By visibility**: where a cabinet's side is hidden (another cabinet against it, or an end panel over it), the side is screwed straight through into the bottom and top; where the side shows (the end of a run), it is joined with pocket screws from the inside, so no screw head shows outside.\n\n## Why\nA common frameless practice: screwing through the side is fast and the heads are never seen where the next cabinet covers them; at the end of a run, pocket screws keep the visible side clean.\n\n## Behaviour\n- **Dialog.** Woodwork settings' Joinery: the Joinery choice (`joints`) gets the option `visibility`, title **By visibility**, description \"Screwed through a side another cabinet or an end panel hides; pocket screws where the side shows.\" Joinery inside (`joints_inner`) does not get it. The sizes shown with it are those of Screws and Pocket screws together: Joint spacing, Joint edge and Pocket face (Pocket face's condition takes `visibility` too). Design-wide, as every joinery method (`settings::design` fills a new cabinet's `joints`; Edit refuses it as design-wide).\n- **Which side is hidden.** For each of a box cabinet's sides (`Side L`, `Side R`) at build, `lib.rs` works out `hidden` and passes it to the builder as `_hidden: {\"left\": bool, \"right\": bool}`. A side is hidden when any of these holds:\n  - **Linked:** the cabinet was placed against another on that side, or another cabinet was placed against it there (its `link` note, and `edit::hanging`).\n  - **Touching:** a board of another cabinet stands within 1 mm of the side's outer face and covers more than half of that face's area (height x depth), from the world boxes of `inspect.measure` (only quarter turns compare; a cabinet at another angle never touches).\n  - **End panel:** the cabinet remembers a panel of kind `end` on that side (`panels`, `side: left|right`). A filler does not cover the side.\n- **Joints.** Each side's joints into the Bottom, the Top or the top rails (`carcass_joints`) are made with `joint_by(\"screws\", ...)` when that side is hidden, and with `joint_by(\"pocket\", ...)` when it shows, the pocket on the face Pocket face says (as for Pocket screws). Nothing else changes: the same rows, counts, features and names (`... joint Side L Bottom screws` / `... pocket`).\n- **Worked example.** Three 600 x 720 x 560 cabinets A, B, C in a row (B placed right of A, C right of B), Top Full, 18 mm boards, spacing 250, edge 50: each side joint is a row of 3 (`max(2, ceil((560 - 100)/250) + 1)`). After Apply settings: A's Side L pocket-screwed (6 pocket screws), A's Side R screwed (6 screws); B both sides screwed (12 screws); C's Side L screwed (6), Side R pocket-screwed (6). Cut list: Pocket screws 12, Screws 24.\n- **Order of building.** A cabinet sees its neighbours as they are when it is built. When B is placed against A, B's Side L is hidden at once (its link); A is not built again, so A's Side R keeps its pocket screws until A's next Edit or Apply settings, which work it out again. An end panel added later likewise takes effect on the next Edit or Apply settings.\n- **Refusals.** `joints_inner: visibility` (a script) is refused: \"`joints_inner`: By visibility is for the sides, not dividers, the rail or shelves\". The existing \"boards of 40 mm or more are too thick for 50 mm screws\" check takes `visibility` too.\n- **Corner cabinets** take Pocket screws for a stored `visibility` (in `settings::design`, as a stored `dado` becomes dowels), as a corner's ends are its run's visible ends.\n- **Edit, Apply settings.** Both work `hidden` out again before building (the neighbours and panels as they are then). The cabinet remembers the `_hidden` it was built with (`edit::remember` keeps it); Apply settings With the settings builds a By-visibility cabinet again when its `hidden` now differs from that, and lists `hidden` in its `changed`, even when no setting differs (otherwise it would be skipped as \"already has these settings\").\n- **Old designs.** No cabinet has `visibility` today; nothing changes until a user picks it.\n\n## Where\n- `src/joint/mod.rs`: `METHODS` gets `visibility`; `Joinery::new` counts it as using screws and pocket screws (sizes, the 40 mm check); `joint` sends it to `joint_by` with the side's method.\n- `src/cabinet/mod.rs` `carcass_joints`: the method per side from `_hidden`.\n- `src/lib.rs`: `hidden` (links, touching boards, end panels) before `make` for a new cabinet, Edit and Apply settings; `apply` builds again a cabinet whose `hidden` changed.\n- `src/settings/mod.rs` (`design`: corner), `plugin.json` (the option, Pocket face's condition).\n- `docs/usage.md` \"Joinery at build\"; `docs/dev/cabinet.md`.\n\n## Out of scope\n- Rebuilding a neighbour when a cabinet is placed against it (Apply settings does it).\n- Other pairs of methods (dowels where hidden, and so on): a follow-up if asked.\n- Dividers, fixed shelves and the drawer rail (`joints_inner`).\n\n## Decided here\n- The pocket goes on the face the Pocket face setting says, as for Pocket screws, rather than a fixed face.\n- \"Most of the side\" is more than half of its outer face's area.\n- A neighbour is not rebuilt when a cabinet is placed against it; its next Edit or Apply settings updates it.\n- A corner cabinet takes pocket screws for By visibility.\n\n## Tests\n- Unit (`src/joint/tests.rs`, `src/cabinet/tests.rs`): with `_hidden: {left: false, right: true}` the cabinet's Side L joints are pocket joints and Side R's are screws; `_hidden` absent is both pocket; the `joints_inner` refusal; a corner with stored `visibility` gets pocket screws. In `src/tests.rs`, `hidden` for a run of three (inner sides hidden), for an end panel, and for a board 2 mm away (not hidden).\n- End-to-end (`tests/test_joints.py`): the run of three from the worked example, then Apply settings: the hole counts per side and the cut list's 12 pocket screws and 24 screws.\n",
+   "body_sha256": "ac62780083e66f20c733067a044918778a30aca63048dff97143a4287c4b36da",
+   "comments": 2,
+   "created_at": "2026-11-28T16:19:12Z",
+   "labels": [
+    "in progress"
+   ],
+   "number": 305,
+   "state": "open",
+   "title": "Joinery By visibility: hidden sides screwed through, exposed sides pocket-screwed",
+   "updated_at": "2026-12-01T07:40:16Z"
+  },
+  {
+   "body": "## What\nA cabinet with only drawers can have **Bottom rails** instead of a bottom board: two 100 mm rails at the bottom, front and back, like the Top rails at the top. The drawers carry what is in them, so the box needs no floor, and each cabinet saves a full board.\n\n## Why\nFrameless builders make a drawer cabinet from stretchers alone, two at the top and two at the bottom (front and back). The bottom board of a drawer-only cabinet carries nothing: the drawers hang on their slides or runners in the sides.\n\n## Behaviour\n- **Dialog.** A new Cabinet field `bottom`, title **Bottom**, a choice: `full` (title \"Full\", the default) and `rails` (title \"Bottom rails\", description \"Front and back rails instead of a bottom board, on a cabinet with only drawers.\"). Shown right after Top, with `x-solidcraft-visible-when` `{\"all\": [{\"field\": \"shape\", \"eq\": \"box\"}, {\"field\": \"drawers\", \"in\": [1, 2, 3, 4, 5, 6, 7, 8]}, {\"field\": \"doors\", \"eq\": 0}]}`. Per cabinet only, no Settings default (as `top`). An Edit field too (`edit::BOX_ONLY`), with the same condition. A stale `rails` on a cabinet that has doors or no drawers (a script, or remembered before an Edit added doors) is taken as `full`, not refused, as for the other hidden fields.\n- **Bodies.** No `<Name> Bottom`. Instead `<Name> Rail bottom front` and `<Name> Rail bottom back`: **`RAIL_D` (100 mm) deep, board thickness high**, as wide as the inside (`eiw`, plus the dado extension at each end as the top rails), their lower faces flush with the sides' lower edges (z = 0). The front one from y = 0, the back one ending where the shelves' depth ends (y = `ein + shelf_d - RAIL_D`), as the top rails.\n- **Drawers** are unchanged: the boxes run between the rails on their slides or runners as now and do not sit on the rails. The lowest front keeps its place (`plinth + o + reveal`).\n- **Back.** The back and its groove or rabbet keep their size and place; the groove is not cut into a bottom the cabinet does not have (as for a top with Top rails).\n- **Joinery.** The sides into each bottom rail, one fastener each (`Joint::single`, as the top rails), scope `BOTTOM`, `out` down. `joinery.slot_fits(BOTTOM, RAIL_D, \"a bottom rail\")` as for the top rails.\n- **Worked example.** 600 wide x 720 high x 560 deep, 18 mm boards, 3 drawers, back in a groove, overlay fronts: `Rail bottom front` 564 wide x 100 deep x 18 high at x = 18, y = 0, z = 0; `Rail bottom back` the same at y = 442 (shelf depth 560 - 12 - 6 = 542, less 100). Drawer 1's front still starts at z = 2.\n- **Refusals** (in `input::read`):\n  - A plinth over 0 (board, notch, legs or casters): \"bottom rails need Plinth No: the cabinet stands on its sides and rails, on the floor or on a base\".\n  - Too shallow: the existing Top rails check takes the bottom rails too, message unchanged: \"too shallow for rails: the two 100 mm rails would overlap\".\n- **With Back rails (#306).** The flat `Rail bottom back` is not made: the upright `Rail back bottom` stands at the sides' lower edge (z = 0) in its place, as the upright top back rail replaces `Rail back` with Top rails. Whichever of the two issues lands second does this.\n- **Edit, Apply settings, Match selected.** Edit can switch it. Apply settings keeps it (per cabinet only, never a setting). Match selected does not take it (as `top`).\n- **Base.** Frame screws (`base::screws`) go down through `Rail bottom front` and `Rail bottom back` into the frame boards under them, as through a `Bottom`.\n- **Worktop.** No change (it reads the sides).\n- **Old designs.** Absent `bottom` is `full`: every cabinet made before keeps its bottom. `edit::assumed` gives `full`.\n\n## Where\n- `src/cabinet/input.rs`: `bottom` read into `Input::bottom_rails` (only with drawers and no doors), the plinth refusal, the depth check.\n- `src/cabinet/mod.rs`: the carcass (`carcass` list without `Bottom`, the two rails), `carcass_joints`.\n- `src/edit/mod.rs`: `bottom` in `BOX_ONLY` and `assumed`.\n- `plugin.json`: the Cabinet field.\n- `src/base/mod.rs` `screws`: the bottom rails as well as `Bottom` and `Bottom return`.\n- `src/cutlist/mod.rs` `role`: `Rail bottom front` banded on its front edge (`Edges::Front`), `Rail bottom back` none, grain along the width.\n- `docs/usage.md` \"Top\" section (rename it \"Top and bottom rails\"); `docs/dev/cabinet.md`.\n\n## Out of scope\n- Bottom rails under doors or shelves (they need a floor).\n- Bottom rails with a plinth, legs or casters (the feet screw into the bottom).\n- Corner cabinets (no drawers).\n\n## Decided here\n- Refused with any plinth: the rails are flush with the sides' lower edges, where a plinth board would cross the front rail, and legs and casters screw into the bottom board.\n- Frame screws go through the bottom rails, so a cabinet on a base is still screwed down.\n\n## Tests\n- Unit (`src/cabinet/tests.rs`): a 3-drawer cabinet with `bottom: rails` makes no `Bottom` and the two rails at the worked example's sizes; one single joint per side per rail; the drawers' commands are the same as with `bottom: full`; `rails` with doors builds a `Bottom`; the plinth and depth refusals with their exact messages.\n- End-to-end (`tests/test_rails.py`): no `Bottom` body, two bottom rails measured 564 x 100 x 18, three drawers as with a full bottom; on a Base, `frame screw` holes in the rails over the frame boards they rest on.\n- Cut list: the two rails counted (564 x 100, 18 mm), no bottom line.\n",
+   "body_sha256": "aaaa423c74c6792f7bcaa097ff8d6d018e8d00785bbce0da4679e51d8d75fdfd",
+   "comments": 6,
+   "created_at": "2026-11-28T16:19:10Z",
+   "labels": [
+    "in progress"
+   ],
+   "number": 304,
+   "state": "open",
+   "title": "Bottom rails: two 100 mm rails instead of a bottom on drawer-only cabinets",
+   "updated_at": "2026-12-01T15:38:05Z"
+  },
+  {
+   "body": "Things Woodwork needs from SolidCraft, to raise there:\n- The 64 KiB manifest limit: Woodwork is at about 95 % (Cabinet alone is 46 fields). Raise it, or let schemas share definitions.\n- Object attributes on bodies and features (tangency-labs/solidcraft#23211): identity without body names, and a mark for \"made by Woodwork\".\n- RFC 0002 phase 3 (plugin features the host re-evaluates, tangency-labs/solidcraft#1221): the long-term answer to delete-and-rebuild. Ask for its status; don't wait for it.\n- Moving between the entries of one ribbon group from inside a dialog (#337): previous and next, or tabs, for the eight Woodwork settings sections, so a user does not reopen each from the menu. A plugin dialog cannot open another entry's dialog today.\n\n- A plugin update check (#336): tell the user a newer plugin version is out. A plugin has no network access; since 0.52 Install from URL records the repo, so the host could check its releases.\n",
+   "body_sha256": "be22bef86f34485600e9c4eeb4a04598366a0aed6cc87ed1e98a2e7ca2965ac7",
+   "comments": 0,
+   "created_at": "2026-11-28T16:02:46Z",
+   "labels": [],
+   "number": 301,
+   "state": "open",
+   "title": "Upstream asks for the plugin (SolidCraft)",
+   "updated_at": "2026-11-30T21:55:12Z"
+  },
+  {
+   "body": "A spike to see whether the builder can be split into carcass, interior and fronts (each with its own history folder), so an Edit that changes only the fronts (style, handles, reveal) rebuilds only them: fewer losses, fewer commands, faster. Fronts first, as doors and drawers are already sub-components; hinge plate and slide holes cross the split and are the hard part. Decide after the rebuild report shows what users add by hand.\r\n",
+   "body_sha256": "75dc13c470cecbc83bfcb374efe8d4575fa1494949049c36114b4c6c99ce3593",
+   "comments": 0,
+   "created_at": "2026-11-28T16:02:44Z",
+   "labels": [],
+   "number": 300,
+   "state": "open",
+   "title": "Spike: rebuild only the fronts on an Edit of the fronts",
+   "updated_at": "2026-11-28T16:02:44Z"
+  },
+  {
+   "body": "## What\nWhen Edit or Apply settings builds a cabinet again, the Woodwork add-ons made on it by other entries come back from one remembered list: its end panels and fillers, as today, and now its connector bolts too. A new add-on entry then only adds itself to the list, with no change to `rebuild`.\n\n## Why\n`rebuild` in `lib.rs` restores by hand what a rebuild would lose (panels, links, the line, the base link), and every new function that touches a cabinet from outside adds a case there. Connector bolts made by the Connector bolts entry are lost today on the next Edit of either cabinet.\n\n## Behaviour\n- **The list.** A cabinet's metadata (`edit::KEY`) holds `extras: [{\"entry\": <entry>, \"params\": {...}}]` in place of `panels`. Only entries go in it:\n  - `panel` (end panels and fillers): `params` is today's panel record (`kind`, `side`, `units`, `width`, `thickness`, ...). One per side, as now: a new one on the same side replaces the old.\n  - `bolts` (Connector bolts entry): `params` is `{\"cabinets\": [<names>]}`, the cabinets the run bolted together (sorted). Written on every cabinet of the run; a run over the same set replaces its entry.\n- **Replay.** `rebuild`, after the cabinet is made, placed and linked again, runs each extra in list order through one function, `replay(name, extra, run)`:\n  - `panel`: today's `panel(&name, &params, ...)`, when its board was still there (the existing check), before placement as now.\n  - `bolts`: the Connector bolts work (`base::bolts`, `bolt_cuts`, `cut_world`) over the remembered cabinets that still exist, at the end (it needs them in place in the world). Cuts already in the timeline are skipped as today, so a neighbour's holes are not cut twice. With fewer than two cabinets left, or none touching any more, it is dropped from the list and the reply says so under `extras_dropped` (\"`bolts` with `B`: no longer touching\").\n- **Not in the list.** The tool station cut (Worktop makes it again) and frame screws (Base makes them again): their own builders remake them, as #348 decided. Links, the line and the base link stay as they are in `rebuild`.\n- **Old designs.** A cabinet that remembers `panels` (made before) is read as `extras` of entry `panel`, one per record, and written back as `extras` on its next panel, bolts or rebuild. Connector bolts drilled before this have no entry and are lost on the next rebuild, as today; running Connector bolts again records them.\n- **Worked example.** Cabinets `A` and `B` side by side, an end panel on `A`'s left, Connector bolts over both: `A` remembers `extras: [{\"entry\": \"panel\", \"params\": {\"kind\": \"end\", \"side\": \"left\", ...}}, {\"entry\": \"bolts\", \"params\": {\"cabinets\": [\"A\", \"B\"]}}]`, `B` the bolts one. Edit `A`'s doors: `A` comes back with its end panel and its four connector holes and counterbores in `Side R` (named `A Side R connector hole n to B Side L`); `B`'s are untouched and not cut twice.\n- **Edit, Apply settings.** Both go through `rebuild`, so both replay. The command budget: replaying bolts costs the bolts entry's cuts (up to 8 per touching pair); an Edit that with them would pass 256 commands is refused as any too large Edit is today.\n\n## Where\n- `src/lib.rs`: `rebuild` (one loop over `extras` through `replay`), `panel` (writes an `extras` entry), the `bolts` branch (writes an `extras` entry on each cabinet), `replay`.\n- `src/edit/mod.rs`: `extras(ours) -> Vec<Value>` reading `extras`, or `panels` as `panel` extras.\n- `docs/dev/settings.md` or `docs/dev/cabinet.md` (where `panels` is described).\n\n## Out of scope\n- The tool station cut and frame screws (remade by Worktop and Base).\n- Replaying a user's own features (#297 lists them).\n- Moving links, the line and the base link into the list.\n\n## Decided here\n- A bolts entry whose cabinets no longer touch is dropped from the list and reported, not refused, so an Edit that moves a cabinet away still builds.\n- `panels` is read for old cabinets (no migration step needed in #298's chain): it is a rename of a key Woodwork alone writes.\n\n## Tests\n- Unit (`src/edit/tests.rs`): `extras` of a cabinet with only `panels` gives `panel` extras. In `src/tests.rs`: `rebuild` of a cabinet with a `bolts` extra runs the bolt cuts for its side after `occurrence.move` and skips names already in the timeline; one with a `panel` extra makes the panel as today; a `bolts` extra whose partner is gone is dropped and reported.\n- End-to-end (`tests/test_edit.py` or `tests/test_bolts.py`): two cabinets bolted with the Connector bolts entry, Edit the first: its connector holes and counterbores are back (cylinder count in `Side R`), the second's unchanged; the cut list still counts 4 `Connector bolt, M6`.\n",
+   "body_sha256": "dc30b96295dabfaa146ade0c4c9c0bcb79d3f49289b8424e0db561e4283dbff3",
+   "comments": 1,
+   "created_at": "2026-11-28T16:02:42Z",
+   "labels": [],
+   "number": 299,
+   "state": "open",
+   "title": "Edit and Apply settings: replay end panels, fillers and connector bolts from one list",
+   "updated_at": "2026-11-30T21:36:23Z"
+  },
+  {
+   "body": "## What\nEach cabinet remembers a spec number beside its values, and Edit and Apply settings bring an older cabinet's values up to date, one small step at a time, before building it again. Upgrading Woodwork becomes \"install the new version, run Apply settings\", and a test proves an old cabinet survives it.\n\n## Why\nEach cabinet stores `version` in its metadata but nothing reads it, and nothing tests that a cabinet made by an older release rebuilds correctly. Compatibility is \"an absent key means the old behaviour\", spread over many files. One case is already wrong: `handles` was split into `handles` (drawers) and `door_handles` (doors) in 0.6.0 (#246), and a cabinet made before reads an absent `door_handles` as none, so its door pulls are lost on its next Edit or Apply settings (from reading the code; the first fixture confirms it).\n\n## Behaviour\n- **The number.** `edit::SPEC: u32 = 1`. `edit::remember` writes `\"spec\": SPEC` beside `entry`, `version` and `params`. A cabinet without `spec` is spec 0 (every cabinet made by 0.6.0 and before). `version` stays as it is (informational).\n- **The chain.** `edit::migrate(params, spec) -> params` runs at the start of `merge`, before the sizes are read: step 0 to 1, then 1 to 2, and so on, each step a small function `migrate_<n>` (from spec `n` to `n + 1`) that changes only the keys it is about. A cabinet with a spec higher than `SPEC` (made by a newer Woodwork) is refused: \"`A` was made by a newer Woodwork (spec 2): update Woodwork to edit it\".\n- **First step, 0 to 1** (`migrate_0`): when `door_handles` is absent and `handles` is `knob`, `pull`, `grip` or `groove`, `door_handles` takes the same value; with `handles` absent, `none` or `tab`, `door_handles` becomes `none`. Nothing else changes. A 0.6.0 cabinet already has `door_handles`, so the step leaves it alone.\n- **Existing readers stay.** The existing \"absent means the old behaviour\" readers (`top` full, `plinth_type` board, `drawer_front` separate, the `joinery` key in `merge`, ...) keep working and are not moved into the chain; a new step is added only when a change gives a stored key another meaning, or splits or renames one.\n- **Written back.** A cabinet built again is remembered with the current `SPEC` and its migrated values, so the chain runs once per cabinet.\n- **Fixtures.** One per release that needs a step: `src/edit/fixtures/<release>.json`, the `component.metadata` reply and the cabinet's design parameters (`document.inspect`'s `params`) of a cabinet made by that release, with doors and drawers. The first is `0.5.0.json`, a cabinet with doors, two drawers and `handles: pull`, made by 0.5.0.\n- **Worked example.** The 0.5.0 fixture remembers `handles: \"pull\"` and no `door_handles`, no `spec`. `merge` with no changes gives `door_handles: \"pull\"`; the build makes each door's two pull holes (`<Door> handle 1`, `handle 2`) as 0.5.0 did. Without `migrate_0` the same test finds no door handle holes, which confirms the bug.\n- **Edit, Apply settings.** Both go through `merge`, so both migrate. The Edit hook's file (`edit/<Prefix>.json`) is written from merged values, so it shows the migrated ones.\n- **CLAUDE.md.** The rule \"No backwards compatibility yet: older designs and scripts may need rebuilding; don't add migration code unless asked.\" becomes: \"**Old cabinets keep working.** A change that gives a remembered key another meaning, or splits or renames one, bumps `edit::SPEC` and adds one `edit::migrate` step with a fixture of a cabinet from the last release; an absent new key keeps meaning the old behaviour. Scripts may still need changes between releases.\"\n\n## Where\n- `src/edit/mod.rs`: `SPEC`, `remember`, `migrate`, `migrate_0`, the call at the start of `merge`, the refusal.\n- `src/edit/fixtures/0.5.0.json`, `src/edit/tests.rs`.\n- `CLAUDE.md` (the rule above); `docs/dev/settings.md` (Edit's section: the spec and the chain).\n\n## Out of scope\n- Moving the existing absent-key readers into the chain.\n- Migrating scripts or Woodwork settings (storage has its own `data_format`).\n- End-to-end fixtures (a saved design per release).\n\n## Decided here\n- Fixtures are unit fixtures (metadata and parameters as JSON, run through `merge` and the builder), not saved designs: they need no SolidCraft of that release and run with `cargo test`.\n- The existing absent-key readers stay where they are; only new meaning changes go into the chain.\n- A cabinet with a newer spec is refused rather than built with values this release may misread.\n\n## Tests\n- Unit (`src/edit/tests.rs`): the 0.5.0 fixture through `merge` has `door_handles: \"pull\"` and through `cabinet::build` makes the door handle holes; `migrate_0` leaves a 0.6.0 cabinet's `door_handles: \"none\"` alone and makes `tab` give `none`; `remember` writes `spec: 1`; a spec 2 cabinet is refused with the exact message.\n- End-to-end: none (see Decided here); `tests/test_edit.py` keeps passing.\n",
+   "body_sha256": "423673489f810ae2da850875be5f25bab4a765fa1fb7740e614a9d2a1e12682a",
+   "comments": 2,
+   "created_at": "2026-11-28T16:02:41Z",
+   "labels": [
+    "in progress"
+   ],
+   "number": 298,
+   "state": "open",
+   "title": "Cabinets remember a spec number, and old cabinets are migrated",
+   "updated_at": "2026-11-30T23:53:31Z"
+  },
+  {
+   "body": "## What\nEdit and Apply settings no longer throw away, without a word, what a user added to a cabinet. Before building a cabinet again they list the features and bodies in it that Woodwork's build would not make again, and refuse unless **Rebuild anyway** is ticked.\n\n## Why\nEdit and Apply settings delete a cabinet's component and build it again, so everything in it that the build did not make is lost silently: features and bodies the user added (a fillet, a hole, a body modelled inside the cabinet). Saying it first protects that work, and shows how common manual edits are, to decide on replaying them later.\n\n## Behaviour\n- **Dialog.** A tick box `rebuild_anyway`, title **Rebuild anyway**, description \"Build again even if that loses features or bodies you added to the cabinet: without it, the run stops and lists them.\", default false:\n  - on Cabinet, for Edit: shown with `{\"field\": \"mode\", \"in\": [\"auto\", \"edit\"]}` and in `edit::EDIT_ONLY` (the hook hides it for New), last among the Edit fields that have a default;\n  - on Apply settings (`rebuild`), after Build again.\n  It is per run: never remembered, never a setting (`edit::remember` drops it; `merge` skips it like `selection`).\n- **What would be lost.** For each cabinet about to be built again, before its component is deleted:\n  - its features: the timeline features in the cabinet's component (`document.inspect {timeline: \"summary\"}`, the entries under the cabinet's component);\n  - its bodies: the bodies `select::owner` gives to the cabinet;\n  - less what Woodwork makes again: every feature and body name in the commands of `build(entry, params)` (the same builder the rebuild will run, so it is computed without changing the design), and what is remade by its own builder: the cabinet's end panels and fillers (`panels`), connector bolts (`connector bolt`, `connector hole`, `connector counterbore` names; replayed by #299, and listed as lost until #299 is in), frame screws (`frame screw`), the tool station's cut (`Tool` names from Worktop's `worktop::crossing`), hardware models' copies and their `hinge cup` combines, seats, links and hinge axes.\n  What is left is what would be lost.\n- **Refusal.** When anything would be lost and Rebuild anyway is not ticked, the run changes nothing and is refused with the list, per cabinet, features first:\n  - Edit: \"`Base 1` would lose what Woodwork did not make: features `Fillet 3`, `Hole 2`; bodies `Body 7`. Tick Rebuild anyway to build it again without them, or move them out of the cabinet first.\"\n  - Apply settings (all cabinets checked first, nothing built): \"Apply settings would lose what Woodwork did not make: `Base 1`: features `Fillet 3`; `Wall 2`: bodies `Body 7`. Tick Rebuild anyway to build them again without them, or move them out of the cabinets first.\"\n  The Edit preview shows the refusal, as it shows any other.\n- **Ticked.** The run builds as today, and its reply lists what was lost under `lost` (`{cabinet: {features: [...], bodies: [...]}}`) and in its message (\"..., lost 2 features and 1 body you added\").\n- **Worked example.** Cabinet `A` with a user's `Fillet 1` on a door edge: Edit Doors 2 to 1 without the tick is refused with \"`A` would lose what Woodwork did not make: features `Fillet 1`. ...\"; with the tick it builds, the reply's `lost` is `{\"A\": {\"features\": [\"Fillet 1\"], \"bodies\": []}}`. A cabinet with only Woodwork's own add-ons (an end panel, frame screws) builds without the tick.\n- **Old designs.** No change to stored cabinets. The check is the same for a cabinet made by any release; Woodwork's own names are compared against the current build, so a feature an older release made and this one no longer makes is listed (and dropped with the tick, as it is today).\n\n## Where\n- `src/lib.rs`: `lost(name, entry, params, design, run)` before `rebuild` in the Edit branch and in `apply` (all cabinets checked before the loop); the refusals and the reply's `lost`.\n- `src/edit/mod.rs`: `rebuild_anyway` in `EDIT_ONLY`, dropped by `remember`, skipped by `merge`; a pure `edit::lost(made: &[String], have: &[String]) -> Vec<String>` with the \"remade by its own builder\" names, so it is unit tested.\n- `plugin.json`: the field on Cabinet and on `rebuild`.\n- `docs/usage.md` \"Edit a cabinet\" and \"Apply settings\".\n\n## Out of scope\n- Replaying the user's features after the rebuild (this issue measures how often they exist first).\n- Drawing sheets that go blank after a rebuild.\n- A second confirming run instead of the tick: it would need storage the platform does not give us.\n\n## Decided here\n- No warning in the Edit dialog's hints: the hook would have to read the whole timeline in its 10M fuel; the run's refusal (shown by the preview) says it.\n- Woodwork's own add-ons that their builders make again (end panels, fillers, connector bolts, frame screws, the tool station cut) are not listed as lost.\n\n## Tests\n- Unit (`src/edit/tests.rs`): `edit::lost` with made names, a user's `Fillet 1` and Woodwork's `A Bottom frame screw 1 into Base Frame front at 300, 20` returns only `Fillet 1`. In `src/tests.rs`: Edit of a cabinet with an extra feature in its component and no tick is refused with the exact message and runs no `component.delete`; with the tick it builds and the reply has `lost`; Apply settings over two cabinets, one with an extra body, refuses before any `component.delete`.\n- End-to-end (`tests/test_edit.py`): add a fillet to a door, Edit without the tick: refused, the fillet still there; with the tick: built, the fillet gone, `lost` names it.\n",
+   "body_sha256": "1a83b88e9db07d2412f0cd6319c938e506f4759dea5eb8b52a7b9a32d64c8aaa",
+   "comments": 1,
+   "created_at": "2026-11-28T16:02:39Z",
+   "labels": [],
+   "number": 297,
+   "state": "open",
+   "title": "Edit and Apply settings: refuse a rebuild that would lose added features, unless Rebuild anyway",
+   "updated_at": "2026-11-30T21:36:18Z"
+  },
+  {
+   "body": "## What\nA drawer kind **Sled**: a platform drawer of a flat bottom and a front only, no sides or back, for bench tools or a soldering station that slides out to be used where it sits.\n\n## Why\nA tool on a sled can be pulled out and used where it sits, then pushed away, with no box walls in the way. The design video shows it at [32:03](https://www.youtube.com/watch?v=42gUDGpvS_o&t=1923s).\n\n## Behaviour\n- **Dialog.** A new Cabinet field `drawer_kind`, title **Drawer kind**, a choice: `box` (title \"Box\", the default) and `sled` (title \"Sled\", description \"A flat bottom and a front, no sides or back: for a tool that slides out and is used where it sits.\"). Shown right after Drawers, when `{\"all\": [{\"field\": \"shape\", \"eq\": \"box\"}, {\"field\": \"drawers\", \"in\": [1, 2, 3, 4, 5, 6, 7, 8]}]}`. Per cabinet: every drawer of the cabinet is a sled. An Edit field too (`edit::BOX_ONLY`, same condition). No Settings default.\n- **Bodies.** A sled drawer makes only `<Name> Drawer <n> Bottom` and `<Name> Drawer <n> Front` (with its handle holes, grooves, grip edge or frame as a box drawer's front gets them). It makes no `Left`, `Right`, `Box front`, `Box back`, `False back`, `Bottom groove` and no finger cuts. Its Bottom and Front are the same size and place as those of a box drawer on the same runners in the same cabinet (on dado runners the bottom wider than the box, running in the side grooves; on strip runners on the strips).\n- **Runners.** A sled runs on dado runners or strip runners only (the bottom is what runs). Drawer front kind Integrated (a setting) is ignored for a sled: it always has its own `Front`, as there is no box front to take its place. The bottom tab (Drawer handles Tab) works as on a box drawer on dado runners.\n- **Worked example.** 600 x 720 x 560 cabinet, 18 mm boards, 2 drawers, dado runners (6 mm deep, 1 mm play), 6 mm drawer bottom: each drawer is a Front (596 x 18 x 357, overlay) and a Bottom 574 wide (`564 - 2*1 + 2*(6 - 1)`) x its box depth x 6 high in the side grooves, and nothing else; 4 bodies in all for the drawers instead of 12.\n- **Refusals** (in `input::read`):\n  - Side-mount or undermount slides: \"a sled drawer has no sides or back for slides: use Dado runners or Strip runners (Woodwork settings, Drawers)\".\n- **Edit, Apply settings, Match selected.** Edit switches a cabinet between Box and Sled. Apply settings keeps it (per cabinet only, never a setting). Match selected does not take it.\n- **Size by drawer inside.** The inside sizes mean what they mean for a box drawer of that cabinet (the cabinet's outside is worked out the same); a sled has no walls, so its usable area is that or more.\n- **Old designs.** Absent `drawer_kind` is `box`: every cabinet made before keeps its drawers. `edit::assumed` gives `box`.\n\n## Where\n- `src/cabinet/input.rs`: `drawer_kind` read into `Input::sled`, the refusal.\n- `src/cabinet/drawers.rs`: skip the box boards, the bottom groove and the finger cuts when `sled`; the front as a separate front.\n- `src/edit/mod.rs`: `drawer_kind` in `BOX_ONLY` and `assumed`.\n- `plugin.json`: the Cabinet field. `docs/usage.md` (a \"Sled drawers\" note under drawers); `docs/dev/cabinet.md`.\n\n## Out of scope\n- Sled and box drawers mixed in one cabinet (per drawer): a follow-up if someone asks.\n- A sled on metal slides (it would need side cleats to carry them).\n\n## Decided here\n- Field name `drawer_kind`, choices Box and Sled.\n- Refused with metal slides (side-mount or undermount), as they mount on the box's sides or back.\n- Integrated fronts are ignored for a sled, which always gets a separate Front.\n\n## Tests\n- Unit (`src/cabinet/tests.rs`): a 2-drawer `sled` cabinet on dado runners makes `Drawer 1 Bottom`, `Drawer 1 Front`, `Drawer 2 Bottom`, `Drawer 2 Front` and no other drawer body; the Bottom's size equals the box drawer's; with `drawer_front: integrated` it still makes a `Front`; slides refused with the exact message.\n- End-to-end (`tests/test_cabinet.py`): Settings Dado runners, a 2-drawer Sled cabinet: 4 drawer bodies, the bottoms in the runner grooves (measured width 574); Edit to Box: 12 drawer bodies.\n- Cut list: the bottoms and fronts as now, no drawer sides, backs or box fronts; no slides counted.\n",
+   "body_sha256": "33f853ad9e3d096e858bac416f66ea8f4560b6903efb4679890b8d60ceb1315e",
+   "comments": 2,
+   "created_at": "2026-11-27T19:38:20Z",
+   "labels": [
+    "in progress"
+   ],
+   "number": 262,
+   "state": "open",
+   "title": "Sled drawer: a drawer kind with only a bottom and a front",
+   "updated_at": "2026-12-01T15:50:25Z"
+  },
+  {
+   "body": "## What\nRunners (dado grooves or strips) stopped short of the front, so an empty drawer slot looks the same as one that holds a drawer.\n\n## Why\nWith runners to the front edge, an empty slot shows the groove or strip ends. Stopped a little back, the face of the carcass stays clean whether the slot is used or not. The design video shows it at [26:26](https://www.youtube.com/watch?v=42gUDGpvS_o&t=1586s).\n\n## Where\n`src/cabinet/drawers.rs`: the strip boards (`<Side> strip <n>`, made from `ein`) and the runner grooves start a set-back behind the front instead (`ein + stop`, a constant or a setting). The drawer box still reaches past it. Check that the box's travel and the strips' screw positions still fit.\n",
+   "body_sha256": "ef518cd9422007efcf48d07a12283684daedc6db84a87c501138ce3c21620614",
+   "comments": 0,
+   "created_at": "2026-11-27T19:38:18Z",
+   "labels": [],
+   "number": 261,
+   "state": "open",
+   "title": "Runners stopped short of the front, so empty slots look like filled ones",
+   "updated_at": "2026-11-27T19:38:18Z"
+  },
+  {
+   "body": "## What\nA **Runner pitch** setting: every drawer cabinet on dado runners gets its runner grooves at every pitch, from the same starting height, and its height is a whole number of pitches. Any drawer then fits any slot in any such cabinet, a deep drawer can later replace two shallow ones without new grooves, and stacked or raised modules line up drawer for drawer.\n\n## Why\nCabinets built on the same grid can be stacked, swapped or put on risers, and their drawer lines still match across the run. The design video explains the grid from [2:46](https://www.youtube.com/watch?v=42gUDGpvS_o&t=166s) to [5:30](https://www.youtube.com/watch?v=42gUDGpvS_o&t=330s).\n\n## Behaviour\n- **Dialog.** Woodwork settings' Drawers: a length `runner_pitch`, title **Runner pitch**, description \"Dado runners: a groove at every pitch, and drawer cabinets a whole number of pitches high. 0 is off.\", default 0, bounds 0 to 300 mm, shown with Slide type Dado runners (as the strip fields are shown with Strip runners). Design-wide (`settings::table`, `To::Box`), so no Cabinet or Edit field; Edit refuses it as design-wide. While used it is the parameter `<Prefix>_runner_pitch` (`edit::SIZES`).\n- **Where it applies.** A box cabinet with drawers only (no doors), slide type Dado runners (`wood`), and a pitch over 0. Everything else is built as now, the pitch not used: other slide types, strip runners, and drawers beside doors.\n- **The grid.** With `p` the pitch, `g` the reveal and `o` the panel round inset fronts (0 overlay), the fronts' room is `h - plinth - 2o` as now and must be `P * p + g` for a whole number `P` of pitches. Drawer `i`'s front starts at `drawer_z + (pitches below it) * p` (`drawer_z = plinth + o + g` as now) and is `k_i * p - g` high, `k_i` its pitches.\n- **Pitches per drawer.** Each drawer needs at least `k_min = ceil((box_front + g) / p)` pitches, where `box_front` is the room its box needs today (`input.rs`: `2*(t + BOX_CLEAR) + 50` overlay, `2*BOX_CLEAR + 50` inset). With Drawer front height 0 (Auto) the `P` pitches are split evenly, the extra ones going to the bottom drawers (Drawer 1 first). With a Drawer front height, it must be a whole number of pitches less the reveal (`k * p - g`, `k >= k_min`); it is the top drawer's, and the rest split what is left evenly, extras to the bottom drawers. The 100 mm minimum front (`MIN_DRAWER_FRONT`) is not used with a pitch.\n- **Grooves.** The grooves run the full height: one per pitch, `P` in each side, whether or not a drawer uses it. Groove `j` (1 to `P`) is the groove a one-pitch drawer in slot `j` would get today: its lower edge at `drawer_z + (j - 1) * p + lift - play` (`lift` and `play` as in `drawers.rs`), `bottom + 2*play` high, the depth and length as now. Made as `<Side> runner 1` and a `solid.pattern.rectangular` of it up the side, `<Side> runners`, count `P`, spacing `<Prefix>_runner_pitch`: 4 commands for the cabinet instead of 2 a drawer.\n- **Worked example.** Pitch 64, reveal 2, 18 mm boards, overlay, no plinth, 3 drawers: the height must be `2 + 11 * 64` = 706 mm (`P` = 11). `k_min` = ceil(104 / 64) = 2. Split evenly: 4, 4, 3 pitches from the bottom, fronts 254, 254 and 190 mm at z = 2, 258 and 514 (the top one ends at 704, 2 under the top). Grooves: 11 a side, the first at z = 27 (`2 + 26 - 1`), 8 mm high with a 6 mm bottom and 1 mm play, the last at z = 667.\n- **Refusals** (in `input::read`, sizes in the cabinet's unit by `kit.length`):\n  - Height off the grid: \"with a runner pitch of 64 mm the height must fit whole pitches: make it 706 or 770 mm\" (the two nearest heights that fit, below and above).\n  - A pitch from 1 to 31 mm (the setting's check, `settings::patch`, and `input::read` for a script): \"the runner pitch must be 0 (off) or 32 mm or more\".\n  - Too many drawers: `drawers * k_min > P`: \"too low for that many drawers: each needs 2 pitches of 64 mm here\".\n  - A Drawer front height off the grid: \"with a runner pitch of 64 mm the drawer front height must be 0 (Auto) or a whole number of pitches less the reveal, such as 126 or 190 mm\" (the two nearest that fit and are at least `k_min` pitches).\n- **Edit.** Edit cannot change the pitch (design-wide). An Edit to a height off the grid is refused with the message above.\n- **Apply settings.** The pitch is design-wide, so Apply settings With the settings gives it to every cabinet it applies to, like Slide type. A drawer cabinet on dado runners whose height is off the grid is refused, and the run with it, with the message above prefixed by the cabinet's name, as any refused setting is today.\n- **Match selected.** No change: a matched cabinet takes the selected one's height, which is on the grid when both are drawer cabinets on dado runners.\n- **Old designs.** A cabinet made before remembers no pitch: absent is 0, and it is built as before on Edit and on Apply settings As made. It takes the pitch only from Apply settings With the settings after a pitch is set.\n\n## Where\n- `src/settings/mod.rs` `table`: `(\"runner_pitch\", \"\", Length(0.0, 0.0, 300.0), Box)` and the 1-31 mm check.\n- `src/cabinet/input.rs`: the grid, `k_min`, the pitches per drawer (`Input::pitches: Vec<u32>`), the refusals.\n- `src/cabinet/drawers.rs`: each front's place and height from its pitches; the grooves as one cut and one pattern a side.\n- `src/edit/mod.rs` `SIZES`: `runner_pitch`.\n- `src/cutlist/mod.rs`: a cabinet with `<Name> Side L runners` has no slides for any of its drawers (today it looks for `Side L runner <n>` per drawer).\n- `plugin.json`: the field. `docs/usage.md` \"Hinges and slides\" (dado runners); `docs/dev/cabinet.md`.\n\n## Out of scope\n- Drawer heights given per drawer as a list of pitches (`1, 1, 2, 3`): a follow-up if asked; until then the top drawer's height and an even split.\n- The grid beside doors, and on strip runners or metal slides.\n- One grid starting height across cabinets with different plinths or board thicknesses (the grid starts at each cabinet's own `drawer_z`).\n\n## Decided here\n- Each drawer takes at least the pitches its box needs (`k_min`), rather than refusing a pitch below the box's height: a 64 mm pitch works with 18 mm boards, each drawer at least two pitches.\n- Drawers given as a count plus the existing top Drawer front height, not a new list field.\n- Only drawer-only cabinets follow the grid; drawers beside doors are built as now.\n- A pitch from 1 to 31 mm is refused.\n- Apply settings With the settings gives the pitch to cabinets made before (it is design-wide like Slide type); As made and Edit leave them as they were.\n\n## Tests\n- Unit (`src/cabinet/tests.rs`): the worked example's fronts (heights and z) and the groove cut and pattern (count 11, spacing the parameter); 720 mm refused with \"make it 706 or 770 mm\"; Drawer front height 190 accepted, 200 refused with \"such as 190 or 254 mm\"; 6 drawers at 706 refused (needs 12 pitches); pitch 0 builds exactly as today; a pitch with slides or with doors builds as today. `src/settings/tests.rs`: 20 mm refused.\n- End-to-end (`tests/test_cabinet.py`): Settings pitch 64 and Dado runners, a 706 mm 3-drawer cabinet: 11 groove copies a side (the pattern), three fronts measured 254, 254, 190 high; Edit to 2 drawers keeps the 11 grooves and makes fronts of 6 and 5 pitches (382 and 318 mm, the bottom one larger).\n- Cut list: the sides noted as grooved for the runners as now; no drawer slides counted for any of the three drawers.\n",
+   "body_sha256": "f1bc3beabddb7d85bb044cb41a3b1c9565807b69c92482f30a69fbe2a79ac70b",
+   "comments": 2,
+   "created_at": "2026-11-27T19:38:13Z",
+   "labels": [],
+   "number": 259,
+   "state": "open",
+   "title": "Runner pitch: dado runner grooves at every pitch, drawer cabinets a whole number of pitches high",
+   "updated_at": "2026-11-30T21:36:08Z"
+  },
+  {
+   "body": "## What\nA **Cabinets** panel docked on the right of the window: a table with one row per cabinet in the design (name, box or corner, width, height, depth, the material of its sides, its fronts). It is a second way to pick cabinets, beside clicking their boards in the model: click rows to pick cabinets, then open any Woodwork function that works on a selection (Cabinet in Edit, Material, Panel, Base, Connector bolts, Worktop, Drawing, Apply settings) from the menu or ribbon as today, and it works on the picked cabinets.\n\n## Why\nIn a kitchen of ten or more cabinets, picking the right ones means finding and clicking their boards in the model, often behind a door or another cabinet, and picking several (a base under four cabinets, bolts through a run) means clicking each one's side. Nothing shows all the cabinets' sizes at once either. A list beside the model is what a woodworker checks a design against (the run of widths along a wall, which cabinets are still in plywood) and picks from.\n\nSolidCraft 0.53 makes this possible (it was parked on 0.48.1, see #127):\n- a selectable table, also multi-select, sends each click on a row to an entry (`on_select`); a button sends the picked rows (tangency-labs/solidcraft#23425);\n- a `design.changed` listener may update its own open panel (tangency-labs/solidcraft#23462);\n- entries that only a panel names stay out of the Plugins menu and the ribbon (tangency-labs/solidcraft#22300);\n- `user-storage@0.1` keeps per-user data outside the design, and `design-state` (`design@0.1`) gives the design's identity and revision.\n\n## Behaviour\n- **Panel:** id `cabinets`, title **Cabinets**, docked right (`ui@0.1`, `ui_version: 1`). The app shows it when the plugin is installed. Top to bottom:\n  1. A toolbar with **Refresh**.\n  2. One line of text: \"Click rows to pick cabinets: a function works on them when nothing is selected in the model. A change to the design blanks the list and ends the pick.\"\n  3. A table, multi-select (`select: \"multi\"`): a click on a row picks it, a second click takes it out again. One row per body named `<Cabinet> Side L`, sorted by name. A row's id is `<revision> <Cabinet>` (the design's revision from `design-state`). Columns:\n     - **Cabinet**: the name (`Base 2`).\n     - **Kind**: `corner` when the parameter `<Prefix>_return` exists, else `box`.\n     - **Width**, **Height**, **Depth**: the parameters `<Prefix>_width`, `_height`, `_depth` (mm, sent as numbers with the column unit `mm`, so the app shows them in the user's units); empty when the parameter is missing.\n     - **Material**: the material of `<Cabinet> Side L`.\n     - **Fronts**: the cabinet's own doors and drawer fronts (bodies whose longest-match owner is the cabinet, so `A Drawer 1 Drawer 1 Front` belongs to cabinet `A Drawer 1`, not `A`), counted by name: `1 door`, `2 doors`, `3 drawers`, `1 door, 2 drawers`, or `open`. A door is `<Cabinet> Door`, `Door L`, `Door R`, `Door <n>` or `Door return` (not a shaker door's `Door stile` or `Door rail top`); a drawer front is `<Cabinet> Drawer <n> Front`.\n  Worked example: the sample kitchen (examples/kitchen.sc) gives 11 rows; a box cabinet `A` with `A_width` 600, `A_height` 720, `A_depth` 560, a birch plywood Side L, one door and one drawer reads `A | box | 600 | 720 | 560 | Birch plywood | 1 door, 1 drawer`.\n- **Refresh** (entry `cabinets`, an `edit` entry as it writes user storage, but it changes nothing in the design): fills the table and opens the panel if it was closed, and keeps how many rows it made for this document in user storage (key `rows`: `{<document_id>: <count>}`) for the listener. Reply `{\"cabinets\": <count>, \"rows\": [<row ids>], \"message\": \"<count> cabinets in the panel\"}`. Also in the menu as **Plugins > Woodwork > Cabinets panel** (icon `icons/cabinets.svg`), so a closed panel can be opened again. Refresh keeps the pick (same revision, same row ids, so the app keeps the rows highlighted too).\n- **A click on a row** (entry `cabinets-pick`, `edit` because it writes; the event's `row` is the clicked row's id): adds that cabinet to the pick, or takes it out when it is in it, as the table does. The pick is kept in `user-storage@0.1` under the key `pick` as `{\"design\": <design-state token>, \"cabinets\": [names]}`. That is per user, outside the design: no undo step, no change to the design or its revision. A script or an agent passes `{\"cabinet\": \"<name>\"}` instead of a row (an optional string field of the entry's schema, so the strict tool check accepts it).\n- **Which selection a function uses** (`with_pick`, in the run and in the dialog hook alike): for the entries `cabinet`, `material`, `panel`, `base`, `bolts`, `worktop`, `drawing` and `rebuild`, when the dialog's Selected field is empty:\n  1. something selected in the model: that, as today (the model wins);\n  2. else the pick, when its token equals the design's current one: the Selected field becomes each picked cabinet's `<Cabinet> Side L` as a body reference, exactly as if that side had been clicked, so every function behaves as it does with that board picked (Cabinet's Mode Auto places a new cabinet against it, Mode Edit picked edits it);\n  3. else nothing, as today.\n  Apply settings (`rebuild`), which never reads the model's selection, takes the pick when there is one, else every cabinet. Material with Apply to **Selected parts** takes parts picked in the model only (the pick is whole cabinets). The dialog's Selected field itself stays empty (a hook `value` on a selection field is not documented); the hook and the run both read the pick, so the hook's fields (Edit's values, Mode Auto's hint) and the preview follow it.\n- **Refusals:**\n  - Cabinet or Panel with more than one cabinet picked (and nothing selected): \"2 cabinets are picked in the Cabinets panel: this takes one\" (the count as it is).\n  - A click on a row from before a change (its revision is not the design's): \"the design changed: press Refresh in the Cabinets panel\". (The listener blanks the rows on a change, so this needs a click racing a change, or a script.)\n- **When the pick ends:** it counts only for the design revision it was made on. Any change to the design (a run, an undo, a switch to another design) gives a new revision: the pick no longer counts, and the `design.changed` listener blanks the table at the same time (its rows get empty ids, so the app's highlight goes too). A table filled after that has new row ids, so the app's own highlight from before does not carry over either. So neither the table nor the pick is ever out of date.\n- **Refresh rule:** the listener (`runtime.listeners`, capability `design@0.1`) runs `cabinets-changed` (a `read` entry) with `{\"design\": {document_id, revision}}` while the panel is open. It cannot refill the table: a listener's budget is 1,000,000 fuel and 100 ms, and reading the sample kitchen's cabinets takes about 7.5M fuel (measured on 0.53.0 with the runtime's debug log; the instance alone is about 0.4M). It cannot clear it either: 0.53 refuses `ui.clear-data` and `ui.show-panel` from a listener and allows only `ui.set-data`, which adds or overwrites cells but removes no row. So it reads the row count Refresh kept for this document and overwrites that many rows: every cell empty (sizes `none`), the first row's Cabinet reading \"The design changed: press Refresh\" (0.37M fuel on the kitchen, measured). The user presses Refresh. Nothing is added to the other entries' runs or previews but `with_pick`: when the Selected field is empty, a user-storage read and the design's token, and a selection read only when there is a pick.\n- **Edit, Apply settings, Match selected, Base, Worktop:** they take the pick as their selection as above; nothing else changes.\n- **Old designs:** any cabinet with a `Side L` body is listed, whenever it was made. A cabinet without its size parameters (none known) shows empty sizes.\n- **Platform rules:** design storage still holds only Woodwork settings: the pick is user storage, outside the design. Manifest about 750 bytes more packed (three entries, the panel declaration, the listener, three capabilities); the layout is the file `layouts/cabinets.json`, which the app reads with the manifest but does not count toward the 64 KiB. The guest's `ui-provider.describe` builds its answer from the same file, as the app refuses a plugin whose answer differs from the manifest.\n- **Needs SolidCraft 0.53** (capabilities `ui@0.1`, `user-storage@0.1`, `design@0.1`; WIT `craft:plugin@0.2.0` as in 0.53.0, our world `woodwork` gains `ui`, `user-storage`, `design-state` and `export ui-provider`). Develop's CI must run 0.53.0 first; this ships in the release after 0.7.0.\n\n## Where\n- `plugin.json`: capabilities, `runtime.ui`, `runtime.listeners`, entries `cabinets` (menu slot), `cabinets-pick` and `cabinets-changed`.\n- `layouts/cabinets.json` (new), `icons/cabinets.svg` (new), `build.py` (packs `layouts/`).\n- `wit/plugin.wit`: the 0.53.0 file and world `woodwork`.\n- `src/select/mod.rs`: `rows`. `src/lib.rs`: the three entries, `cabinets_panel`, `panel_pick`, `with_pick` (in `started`, the entry point of runs the app or a script starts, and in `dialog`; not in the runs a function makes itself, such as Apply settings rebuilding a base, which keeps its remembered cabinets), the guest's `_panel` (no clear or show from the listener), `_token`, `_user_get`, `_user_set` pseudo-commands and `ui-provider`.\n- `docs/usage.md` \"Cabinets panel\", `README.md` function list, `docs/dev/plugin-platform.md`, `docs/dev/layout.md`, `PLAN.md`.\n\n## Out of scope\n- **The pick as a selection in the model** (boards highlighted, the dialog's Selected field filled): a window plugin run's `select.set` is not adopted (the window takes a run's design and its last view command only; #127 measured it on 0.48.1, 0.53's docs add no way), and a hook `value` on a selection array is not documented. Upstream ask: let a panel run's `select.set` (or a `ui` call) set the window's selection. With that, the pick would simply be the model selection, and `with_pick` would go.\n- **Refresh in the listener** instead of blanking: needs a larger listener budget upstream (1M fuel is a seventh of the sample kitchen's read). A listener allowed to call `ui.clear-data` would at least empty the table instead of blanking rows.\n- **Per-function buttons** in the panel (Edit, Material...): not needed, the functions take the pick.\n- **A `controls` panel** (`ui_version: 2`, tangency-labs/solidcraft#23968): its controls are label, button, checkbox, slider, column and line, with no table, and it can't be returned by `ui-provider.describe` yet (no WIT form).\n- The cut list as a table in a panel: its own issue.\n\n## Tests\n- Unit (`src/select/tests.rs`): `rows` gives one row per `Side L`, sorted, the sizes from `<Prefix>_width/_height/_depth` and none when missing, `corner` for a `_return` parameter, the Side L's material, and fronts `1 door, 1 drawer`, `1 drawer`, `2 doors` (a shaker door's rail not counted), `open`, and a cabinet `C` not counting cabinet `C Drawer 1`'s front.\n- Unit (`src/tests.rs`): the listener's call reads nothing of the design and blanks the rows Refresh made in that document, the first saying to press Refresh; `started` takes the pick and `execute` (a run a function makes itself) does not; Refresh gives ids `<revision> <name>`; clicks add and take out cabinets; `with_pick` gives the Side L references for Bolts, nothing for the cut list, the refusal for Panel with two picked, one cabinet for Cabinet; the dialog's field and a model selection win; Apply settings takes the pick anyway; another revision ends the pick and an old row is refused.\n- End-to-end (`tests/test_edit.py`, `test_cabinets_panel`, on SolidCraft 0.53, with a settings folder of its own): cabinets A and B, Refresh (2 rows), pick A and B (reply `[\"A\", \"B\"]`), Refresh again gives the same row ids (the pick did not change the revision), Connector bolts with nothing selected bolts A and B, the listener's entry runs as a read entry (user storage read, cells set), a row of another revision is refused. The run also proves the app accepts `ui-provider.describe`. `test_tools` lists the three new tools; `test_manifest` exempts `cabinets-pick` and `cabinets-changed` from the icon rule.\n- Cut list: no effect.\n",
+   "body_sha256": "430e9e9842f4a09fd6685c1496f3ff95b963be8191fe94e704a5cac08cd3254f",
+   "comments": 6,
+   "created_at": "2026-11-24T08:43:42Z",
+   "labels": [
+    "in progress"
+   ],
+   "number": 125,
+   "state": "open",
+   "title": "Cabinets panel: pick cabinets in a docked table, for every function that takes a selection",
+   "updated_at": "2026-12-01T13:38:47Z"
+  }
+ ],
+ "pr_comments": {},
+ "pr_reviews": {},
+ "prs": [
+  {
+   "author": "TomasDJo",
+   "base": "develop",
+   "closing_issues": [],
+   "created_at": "2026-12-01T17:29:16Z",
+   "draft": false,
+   "files": [
+    ".agents/skills/woodwork-review-loop/SKILL.md",
+    ".coderabbit.yaml"
+   ],
+   "head": "ci/coderabbit-once",
+   "head_repo": "TomasDJo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 381,
+   "pushed_at": "2026-12-01T17:29:12Z",
+   "sha": "ed7d7ebc44fa1bf69f455233be5b4455ed29818f",
+   "title": "CodeRabbit: one review per PR, not on every push",
+   "updated_at": "2026-12-01T17:32:02Z"
+  },
+  {
+   "author": "vdirienzo",
+   "base": "develop",
+   "closing_issues": [
+    363
+   ],
+   "created_at": "2026-12-01T15:50:14Z",
+   "draft": false,
+   "files": [
+    ".github/workflows/build.yml",
+    "CONTRIBUTING.md",
+    "build.py",
+    "docs/dev/plugin-platform.md",
+    "tests/cases/base.json",
+    "tests/cases/bolts.json",
+    "tests/cases/cabinet.json",
+    "tests/cases/cutlist.json",
+    "tests/cases/drawing.json",
+    "tests/cases/material.json",
+    "tests/cases/panel.json",
+    "tests/cases/rebuild.json",
+    "tests/cases/settings-cutlist.json",
+    "tests/cases/settings-display.json",
+    "tests/cases/settings-doors.json",
+    "tests/cases/settings-drawers.json",
+    "tests/cases/settings-fronts.json",
+    "tests/cases/settings-general.json",
+    "tests/cases/settings-joinery.json",
+    "tests/cases/settings-plinth.json",
+    "tests/cases/worktop.json",
+    "tests/fixtures/cabinets.sc",
+    "tests/fixtures/make.py"
+   ],
+   "head": "fix/363-plugin-tests",
+   "head_repo": "vdirienzo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 379,
+   "pushed_at": "2026-12-01T16:36:10Z",
+   "sha": "a4e3abd566341a59dba4a7468c5c5029f8f52925",
+   "title": "Tests: CI runs every entry of the manifest on the real host",
+   "updated_at": "2026-12-01T16:49:16Z"
+  },
+  {
+   "author": "vdirienzo",
+   "base": "develop",
+   "closing_issues": [
+    262
+   ],
+   "created_at": "2026-12-01T15:50:06Z",
+   "draft": false,
+   "files": [
+    "docs/dev/cabinet.md",
+    "docs/dev/settings.md",
+    "docs/usage.md",
+    "plugin.json",
+    "src/cabinet/drawers.rs",
+    "src/cabinet/input.rs",
+    "src/cabinet/tests.rs",
+    "src/edit/mod.rs",
+    "src/edit/tests.rs",
+    "src/kit/mod.rs",
+    "src/lib.rs",
+    "src/settings/mod.rs",
+    "src/settings/tests.rs",
+    "tests/test_cabinet.py",
+    "tests/test_manifest.py"
+   ],
+   "head": "fix/262-sled-drawer",
+   "head_repo": "vdirienzo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 378,
+   "pushed_at": "2026-12-01T16:39:03Z",
+   "sha": "61dd2524a339baa132ac1f87517fb5c089bf8e83",
+   "title": "Drawers: a sled drawer is a bottom and a front, no sides or back",
+   "updated_at": "2026-12-01T17:14:28Z"
+  },
+  {
+   "author": "vdirienzo",
+   "base": "develop",
+   "closing_issues": [
+    304,
+    306
+   ],
+   "created_at": "2026-12-01T15:37:47Z",
+   "draft": false,
+   "files": [
+    "PLAN.md",
+    "docs/dev/cabinet.md",
+    "docs/dev/layout.md",
+    "docs/usage.md",
+    "plugin.json",
+    "src/base/mod.rs",
+    "src/cabinet/input.rs",
+    "src/cabinet/mod.rs",
+    "src/cabinet/tests.rs",
+    "src/cutlist/mod.rs",
+    "src/edit/mod.rs",
+    "tests/test_manifest.py",
+    "tests/test_rails.py"
+   ],
+   "head": "fix/306-304-rails",
+   "head_repo": "vdirienzo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 377,
+   "pushed_at": "2026-12-01T16:31:30Z",
+   "sha": "de43cbc3b6380f4fb62393af459ac3a181a72a4f",
+   "title": "Cabinet: back rails and bottom rails instead of a back panel and a bottom board",
+   "updated_at": "2026-12-01T16:40:56Z"
+  },
+  {
+   "author": "TomasDJo",
+   "base": "develop",
+   "closing_issues": [],
+   "created_at": "2026-12-01T15:05:10Z",
+   "draft": false,
+   "files": [
+    "README.md",
+    "plugin.json",
+    "tests/test_manifest.py"
+   ],
+   "head": "feat/update-offers",
+   "head_repo": "TomasDJo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 374,
+   "pushed_at": "2026-12-01T15:04:56Z",
+   "sha": "8bd284228bdc552a2b2b7bb8fb7abd4e7dce735c",
+   "title": "Updates: SolidCraft offers new releases however Woodwork was installed",
+   "updated_at": "2026-12-01T15:08:44Z"
+  },
+  {
+   "author": "TomasDJo",
+   "base": "develop",
+   "closing_issues": [],
+   "created_at": "2026-12-01T15:04:37Z",
+   "draft": false,
+   "files": [
+    ".github/workflows/build.yml",
+    ".github/workflows/nightly.yml",
+    "CONTRIBUTING.md",
+    "README.md",
+    "build.py",
+    "tests/test_manifest.py"
+   ],
+   "head": "ci/nightly",
+   "head_repo": "TomasDJo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 373,
+   "pushed_at": "2026-12-01T16:02:38Z",
+   "sha": "aa81f6fdb7149d79b4fec4852b586a465f2db361",
+   "title": "CI: nightly pre-release of develop",
+   "updated_at": "2026-12-01T16:06:56Z"
+  },
+  {
+   "author": "TomasDJo",
+   "base": "develop",
+   "closing_issues": [],
+   "created_at": "2026-12-01T15:03:22Z",
+   "draft": false,
+   "files": [
+    ".github/actions/cli/action.yml",
+    ".github/workflows/build.yml",
+    "build.py",
+    "tests/timings.json"
+   ],
+   "head": "ci/shard-tests-2",
+   "head_repo": "TomasDJo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 372,
+   "pushed_at": "2026-12-01T15:48:39Z",
+   "sha": "2c2d27a882e91e11032f504b888f5ec75247967a",
+   "title": "CI: end-to-end tests on 4 runners in parallel",
+   "updated_at": "2026-12-01T15:54:02Z"
+  },
+  {
+   "author": "TomasDJo",
+   "base": "develop",
+   "closing_issues": [
+    125
+   ],
+   "created_at": "2026-12-01T12:35:46Z",
+   "draft": true,
+   "files": [
+    "PLAN.md",
+    "README.md",
+    "build.py",
+    "docs/dev/layout.md",
+    "docs/dev/plugin-platform.md",
+    "docs/usage.md",
+    "icons/cabinets.svg",
+    "layouts/cabinets.json",
+    "plugin.json",
+    "src/lib.rs",
+    "src/select/mod.rs",
+    "src/select/tests.rs",
+    "src/tests.rs",
+    "tests/test_edit.py",
+    "tests/test_manifest.py",
+    "tests/test_tools.py",
+    "wit/plugin.wit"
+   ],
+   "head": "feat/125-cabinets-panel",
+   "head_repo": "TomasDJo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 369,
+   "pushed_at": "2026-12-01T13:29:00Z",
+   "sha": "ba9f53952715b62d1d940555f63f1ade45140b9a",
+   "title": "Cabinets panel: pick cabinets in a docked table, for every function that takes a selection",
+   "updated_at": "2026-12-01T13:44:54Z"
+  },
+  {
+   "author": "vdirienzo",
+   "base": "develop",
+   "closing_issues": [
+    328
+   ],
+   "created_at": "2026-12-01T12:21:09Z",
+   "draft": false,
+   "files": [
+    "PLAN.md",
+    "docs/dev/worktop.md",
+    "docs/usage.md",
+    "plugin.json",
+    "src/edit/mod.rs",
+    "src/lib.rs",
+    "src/tests.rs",
+    "src/worktop/mod.rs",
+    "src/worktop/sketch.rs",
+    "src/worktop/tests.rs",
+    "tests/test_worktop.py"
+   ],
+   "head": "fix/328-sketch-cutout",
+   "head_repo": "vdirienzo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 368,
+   "pushed_at": "2026-12-01T17:10:48Z",
+   "sha": "356928c6f2d327cade1955f50eedfddb0dcaaa92",
+   "title": "Worktop: a cut-out cut along a sketch's own outline",
+   "updated_at": "2026-12-01T17:13:11Z"
+  },
+  {
+   "author": "vdirienzo",
+   "base": "develop",
+   "closing_issues": [
+    305
+   ],
+   "created_at": "2026-12-01T07:40:04Z",
+   "draft": false,
+   "files": [
+    "PLAN.md",
+    "README.md",
+    "docs/dev/cabinet.md",
+    "docs/dev/settings.md",
+    "docs/usage.md",
+    "plugin.json",
+    "src/cabinet/mod.rs",
+    "src/cabinet/tests.rs",
+    "src/corner/mod.rs",
+    "src/joint/mod.rs",
+    "src/joint/tests.rs",
+    "src/lib.rs",
+    "src/settings/mod.rs",
+    "src/settings/tests.rs",
+    "src/tests.rs",
+    "tests/test_joints.py"
+   ],
+   "head": "fix/305-joinery-visibility",
+   "head_repo": "vdirienzo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 361,
+   "pushed_at": "2026-12-01T15:17:36Z",
+   "sha": "67ac97628139cb1d0cd1bf39db96c8907c4abcd7",
+   "title": "Joinery: by visibility, a hidden side is screwed through and a shown one is pocket-screwed",
+   "updated_at": "2026-12-01T15:29:57Z"
+  },
+  {
+   "author": "vdirienzo",
+   "base": "develop",
+   "closing_issues": [
+    346
+   ],
+   "created_at": "2026-12-01T00:03:22Z",
+   "draft": false,
+   "files": [
+    "docs/dev/base.md",
+    "docs/dev/cabinet.md",
+    "docs/dev/known-limits.md",
+    "docs/usage.md",
+    "src/edit/mod.rs",
+    "src/edit/tests.rs",
+    "src/kit/mod.rs",
+    "src/kit/tests.rs",
+    "tests/test_base.py"
+   ],
+   "head": "fix/346-own-expression",
+   "head_repo": "vdirienzo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 358,
+   "pushed_at": "2026-12-01T15:11:21Z",
+   "sha": "32a1d9f1eee68236291d4017477d25a6d04a663d",
+   "title": "Base: a height with the user's own expression keeps it",
+   "updated_at": "2026-12-01T15:27:14Z"
+  },
+  {
+   "author": "vdirienzo",
+   "base": "develop",
+   "closing_issues": [
+    298
+   ],
+   "created_at": "2026-11-30T23:53:19Z",
+   "draft": false,
+   "files": [
+    "AGENTS.md",
+    "PLAN.md",
+    "docs/dev/settings.md",
+    "docs/usage.md",
+    "src/edit/fixtures/0.5.0.json",
+    "src/edit/mod.rs",
+    "src/edit/tests.rs",
+    "tests/test_settings.py"
+   ],
+   "head": "fix/298-spec-migration",
+   "head_repo": "vdirienzo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 356,
+   "pushed_at": "2026-12-01T14:44:34Z",
+   "sha": "6c552e7b6b9a5dd37eb8d50514de3a1acd2910ff",
+   "title": "Older designs are migrated, not rebuilt",
+   "updated_at": "2026-12-01T15:07:50Z"
+  },
+  {
+   "author": "vdirienzo",
+   "base": "develop",
+   "closing_issues": [
+    335
+   ],
+   "created_at": "2026-11-30T07:36:35Z",
+   "draft": false,
+   "files": [
+    "docs/dev/plugin-platform.md",
+    "docs/dev/settings.md",
+    "docs/usage.md",
+    "plugin.json",
+    "src/lib.rs",
+    "src/tests.rs",
+    "tests/test_manifest.py",
+    "tests/test_settings.py",
+    "tests/test_tools.py"
+   ],
+   "head": "fix/335-cabinet-selection",
+   "head_repo": "vdirienzo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 341,
+   "pushed_at": "2026-12-01T15:21:12Z",
+   "sha": "45e1ec2951c1d9a5e04953b5a0c39e0b3595f68f",
+   "title": "Manifest: an AI tool may leave the selection out in every entry but Apply settings'",
+   "updated_at": "2026-12-01T15:29:06Z"
+  },
+  {
+   "author": "vdirienzo",
+   "base": "develop",
+   "closing_issues": [
+    334
+   ],
+   "created_at": "2026-11-30T06:45:38Z",
+   "draft": false,
+   "files": [
+    "docs/dev/cutlist.md",
+    "docs/usage.md",
+    "src/cutlist/mod.rs",
+    "src/cutlist/tests.rs",
+    "src/lib.rs",
+    "src/select/mod.rs",
+    "src/select/tests.rs",
+    "src/tests.rs",
+    "tests/test_cutlist.py"
+   ],
+   "head": "fix/334-cutlist-scope",
+   "head_repo": "vdirienzo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 340,
+   "pushed_at": "2026-12-01T15:22:44Z",
+   "sha": "c1418e03e4846e62ec3831e981f3e4a8009d7700",
+   "title": "Cut list: only Woodwork's own parts are listed as boards",
+   "updated_at": "2026-12-01T15:32:35Z"
+  },
+  {
+   "author": "TomasDJo",
+   "base": "develop",
+   "closing_issues": [],
+   "created_at": "2026-11-28T14:54:18Z",
+   "draft": false,
+   "files": [
+    "CLAUDE.md",
+    "docs/workshop/cut-list.png",
+    "docs/workshop/drawer.png",
+    "docs/workshop/fronts.png",
+    "docs/workshop/handleless.png",
+    "docs/workshop/integrated.png",
+    "docs/workshop/mobile-base.png",
+    "docs/workshop/pilasters.png",
+    "docs/workshop/runners.png",
+    "docs/workshop_card.py",
+    "solidcraft-workshop.json"
+   ],
+   "head": "docs/workshop-gallery",
+   "head_repo": "TomasDJo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 286,
+   "pushed_at": "2026-11-28T14:54:00Z",
+   "sha": "b406d74091a135da0b693b6a4e2dedbc2ff1bb2a",
+   "title": "No issue: Workshop gallery, one captioned picture per feature",
+   "updated_at": "2026-11-28T14:58:27Z"
+  },
+  {
+   "author": "TomasDJo",
+   "base": "develop",
+   "closing_issues": [],
+   "created_at": "2026-11-25T21:18:50Z",
+   "draft": false,
+   "files": [
+    "CLAUDE.md",
+    "docs/usage.md",
+    "plugin.json",
+    "src/lib.rs",
+    "src/tests.rs"
+   ],
+   "head": "fix/apply-applies-row",
+   "head_repo": "TomasDJo/solidcraft-woodwork",
+   "mergeable": null,
+   "number": 158,
+   "pushed_at": "2026-11-25T21:18:46Z",
+   "sha": "d4cf80768991dfcfeb366ceb9936cd8297c33dc9",
+   "title": "Apply settings: visible \"Applies to\" row under Cabinets",
+   "updated_at": "2026-11-26T21:47:53Z"
+  }
+ ],
+ "schema": 1
+}

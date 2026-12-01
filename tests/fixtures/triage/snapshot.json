@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "fetched_at": "2099-12-31T23:59:59Z",
+  "counts": {"issues_open": 3, "prs_open": 5},
+  "issues": [
+    {"number": 300, "title": "An issue with a branch of ours", "labels": ["in progress"],
+     "body": "Refs #300.", "body_sha256": "dummy", "comments": 2,
+     "updated_at": "2026-12-01T12:30:00Z", "created_at": "2026-11-30T12:00:00Z"},
+    {"number": 301, "title": "An issue without a branch of ours", "labels": [],
+     "body": "Nothing of ours here.", "body_sha256": "dummy", "comments": 1,
+     "updated_at": "2026-12-01T12:30:00Z", "created_at": "2026-11-30T12:00:00Z"},
+    {"number": 302, "title": "The maintainer's own issue", "labels": [],
+     "body": "His pull request closes it.", "body_sha256": "dummy", "comments": 1,
+     "updated_at": "2026-12-01T12:30:00Z", "created_at": "2026-11-30T12:00:00Z"}
+  ],
+  "prs": [
+    {"number": 101, "title": "Alpha", "author": "vdirienzo", "head": "fix/101-alpha",
+     "head_repo": "vdirienzo/solidcraft-woodwork", "base": "develop", "draft": false,
+     "sha": "aaa101", "pushed_at": "2026-12-01T12:00:00Z",
+     "created_at": "2026-12-01T11:00:00Z", "updated_at": "2026-12-01T12:40:00Z",
+     "mergeable": true, "files": ["src/a.rs"], "closing_issues": [300]},
+    {"number": 102, "title": "Beta", "author": "vdirienzo", "head": "fix/102-beta",
+     "head_repo": "vdirienzo/solidcraft-woodwork", "base": "develop", "draft": false,
+     "sha": "aaa102", "pushed_at": "2026-12-01T12:10:00Z",
+     "created_at": "2026-12-01T11:00:00Z", "updated_at": "2026-12-01T12:20:00Z",
+     "mergeable": true, "files": ["docs/x.md"], "closing_issues": []},
+    {"number": 103, "title": "Gamma", "author": "vdirienzo", "head": "fix/103-gamma",
+     "head_repo": "vdirienzo/solidcraft-woodwork", "base": "develop", "draft": false,
+     "sha": "aaa103", "pushed_at": "2026-12-01T12:00:00Z",
+     "created_at": "2026-12-01T11:00:00Z", "updated_at": "2026-12-01T12:05:00Z",
+     "mergeable": true, "files": ["src/c.rs"], "closing_issues": []},
+    {"number": 104, "title": "Delta", "author": "vdirienzo", "head": "fix/104-delta",
+     "head_repo": "vdirienzo/solidcraft-woodwork", "base": "develop", "draft": false,
+     "sha": "aaa104", "pushed_at": "2026-12-01T12:00:00Z",
+     "created_at": "2026-12-01T11:00:00Z", "updated_at": "2026-12-01T12:31:00Z",
+     "mergeable": true, "files": ["src/z.rs"], "closing_issues": []},
+    {"number": 200, "title": "The maintainer's pull request", "author": "TomasDJo",
+     "head": "feat/200", "head_repo": "TomasDJo/solidcraft-woodwork", "base": "develop",
+     "draft": false, "sha": "bbb200", "pushed_at": "2026-12-01T12:00:00Z",
+     "created_at": "2026-12-01T11:00:00Z", "updated_at": "2026-12-01T12:30:00Z",
+     "mergeable": true, "files": ["src/m.rs"], "closing_issues": [302]}
+  ],
+  "issue_comments": {
+    "101": [
+      {"id": 9201, "author": "coderabbitai[bot]", "created_at": "2026-12-01T12:40:00Z",
+       "body": "Conversation finding: the outside-diff one.", "body_sha256": "dummy",
+       "url": "https://example.test/101/9201"}
+    ],
+    "104": [
+      {"id": 9500, "author": "vdirienzo", "created_at": "2026-12-01T12:00:00Z",
+       "body": "Our earlier reply.", "body_sha256": "dummy",
+       "url": "https://example.test/104/9500"},
+      {"id": 9501, "author": "TomasDJo", "created_at": "2026-12-01T12:30:00Z",
+       "body": "Can you look at this?", "body_sha256": "dummy",
+       "url": "https://example.test/104/9501"}
+    ],
+    "200": [
+      {"id": 9801, "author": "TomasDJo", "created_at": "2026-12-01T12:30:00Z",
+       "body": "On his own PR.", "body_sha256": "dummy",
+       "url": "https://example.test/200/9801"}
+    ],
+    "300": [
+      {"id": 9600, "author": "vdirienzo", "created_at": "2026-12-01T12:00:00Z",
+       "body": "Our earlier reply on the issue.", "body_sha256": "dummy",
+       "url": "https://example.test/300/9600"},
+      {"id": 9601, "author": "TomasDJo", "created_at": "2026-12-01T12:30:00Z",
+       "body": "A question on an issue with our branch.", "body_sha256": "dummy",
+       "url": "https://example.test/300/9601"}
+    ],
+    "301": [
+      {"id": 9701, "author": "TomasDJo", "created_at": "2026-12-01T12:30:00Z",
+       "body": "Not our branch.", "body_sha256": "dummy",
+       "url": "https://example.test/301/9701"}
+    ],
+    "302": [
+      {"id": 9901, "author": "TomasDJo", "created_at": "2026-12-01T12:30:00Z",
+       "body": "His own issue.", "body_sha256": "dummy",
+       "url": "https://example.test/302/9901"}
+    ]
+  },
+  "pr_comments": {
+    "101": [
+      {"id": 9001, "author": "coderabbitai[bot]", "created_at": "2026-12-01T12:10:00Z",
+       "path": "src/a.rs", "line": 10, "body": "A finding ten minutes after the push.",
+       "body_sha256": "dummy", "url": "https://example.test/101/9001"},
+      {"id": 9002, "author": "coderabbitai[bot]", "created_at": "2026-12-01T11:50:00Z",
+       "path": "src/a.rs", "line": 20, "body": "A finding ten minutes before the push.",
+       "body_sha256": "dummy", "url": "https://example.test/101/9002"}
+    ],
+    "102": [
+      {"id": 9003, "author": "coderabbitai[bot]", "created_at": "2026-12-01T12:10:00Z",
+       "path": "docs/x.md", "line": 5, "body": "A finding we already answered.",
+       "body_sha256": "dummy", "url": "https://example.test/102/9003"},
+      {"id": 9050, "author": "vdirienzo", "created_at": "2026-12-01T12:20:00Z",
+       "path": "docs/x.md", "line": 5, "body": "Fixed in the next commit.",
+       "body_sha256": "dummy", "url": "https://example.test/102/9050"}
+    ],
+    "104": [
+      {"id": 9503, "author": "TomasDJo", "created_at": "2026-12-01T12:30:00Z",
+       "path": "src/z.rs", "line": 1, "body": "Please rename this.",
+       "body_sha256": "dummy", "url": "https://example.test/104/9503"}
+    ],
+    "200": [
+      {"id": 9090, "author": "coderabbitai[bot]", "created_at": "2026-12-01T12:10:00Z",
+       "path": "src/m.rs", "line": 1, "body": "A finding on his pull request.",
+       "body_sha256": "dummy", "url": "https://example.test/200/9090"}
+    ]
+  },
+  "pr_reviews": {
+    "101": [
+      {"id": 9101, "author": "coderabbitai[bot]", "submitted_at": "2026-12-01T12:30:00Z",
+       "state": "COMMENTED", "body": "Review body: src/lib.rs:12 is outside the diff.",
+       "body_sha256": "dummy", "url": "https://example.test/101/9101"}
+    ],
+    "102": [
+      {"id": 9102, "author": "coderabbitai[bot]", "submitted_at": "2026-12-01T12:11:00Z",
+       "state": "COMMENTED", "body": "Review body we already answered.",
+       "body_sha256": "dummy", "url": "https://example.test/102/9102"},
+      {"id": 9105, "author": "vdirienzo", "submitted_at": "2026-12-01T12:20:00Z",
+       "state": "COMMENTED", "body": "",
+       "body_sha256": "dummy", "url": "https://example.test/102/9105"}
+    ],
+    "103": [
+      {"id": 9103, "author": "coderabbitai[bot]", "submitted_at": "2026-12-01T12:05:00Z",
+       "state": "CHANGES_REQUESTED", "body": "Needs work",
+       "body_sha256": "dummy", "url": "https://example.test/103/9103"}
+    ],
+    "104": [
+      {"id": 9504, "author": "coderabbitai[bot]", "submitted_at": "2026-12-01T12:31:00Z",
+       "state": "COMMENTED", "body": "",
+       "body_sha256": "dummy", "url": "https://example.test/104/9504"}
+    ],
+    "200": [
+      {"id": 9190, "author": "coderabbitai[bot]", "submitted_at": "2026-12-01T12:05:00Z",
+       "state": "CHANGES_REQUESTED", "body": "On his pull request.",
+       "body_sha256": "dummy", "url": "https://example.test/200/9190"}
+    ]
+  },
+  "checks": {
+    "101": {"conclusion": "action_required", "status": "completed"},
+    "102": {"conclusion": "action_required", "status": "completed"},
+    "103": {"conclusion": "action_required", "status": "completed"},
+    "104": {"conclusion": "action_required", "status": "completed"},
+    "200": {"conclusion": "success", "status": "completed"}
+  }
+}

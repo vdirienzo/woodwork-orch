@@ -212,6 +212,20 @@ records the count.
 Rules: bodies are kept verbatim (truncated at 200 000 chars, and the truncation is flagged);
 every body carries a `sha256` so a change is detectable; `fetched_at` is always UTC ISO-8601.
 
+Amendments made while building it (2026-12-01), each because a consumer needed the field:
+
+| field | why |
+|---|---|
+| `prs[].pushed_at` | the head commit's committer date — the line a finding is NEW against (triage) |
+| `prs[].body`, `body_sha256` | the closing line and the body read-back (publish, verify) |
+| `issue_comments["<pr number>"]` | GitHub stores a PR's conversation under `issues/<n>`; that is CodeRabbit's third source |
+| `pr_comments[].original_line` | an *outdated* finding keeps `line: null` and only `original_line` survives |
+| `body_truncated` | a truncated body says so, so nobody measures a sha256 of a half body |
+| `mergeable` | read with one `GET pulls/<n>` per PR; it is `null` until GitHub computes it, and a node must not read `null` as `true` |
+
+A **truncated listing is never written to the snapshot**: the snapshot keeps the last complete read,
+`truncated: true` is printed on stdout and the exit is `6`. A blind list must not become a cache.
+
 ## 7. Truth and idempotency
 
 1. **GitHub is the truth; `state/` is a cache.** Every node re-reads what it acts on. An entry
@@ -251,6 +265,8 @@ edited**. So:
 
 ## 10. Nodes and the graph
 
-`workflow.yaml` declares the nodes, their inputs, their exit codes and the edges. `bin/workflow.py`
-validates it (with a **negative** test: a broken graph must fail) and `--next` prints the eligible
-node. The agent's loop stays a loop; the orchestrator's flow is this graph.
+`workflow.json` declares the nodes, their inputs, their exit codes and the edges. JSON, not YAML:
+stdlib only, and the validator cannot disagree with the reader about what a line means.
+`bin/workflow.py` validates it (with a **negative** test: a broken graph must fail), `--signals`
+prints the vocabulary and `--next` prints the eligible node against the state on disk. The agent's
+loop stays a loop; the orchestrator's flow is this graph.
