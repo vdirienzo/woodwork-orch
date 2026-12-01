@@ -8,6 +8,8 @@ Not a framework and not a daemon: deterministic scripts plus `opencode` sessions
 declared graph and a user crontab. The design reasons are in `docs/plan.md`; the rules that bind
 every script are in `docs/contracts.md`; the limits we know are in `docs/known-limits.md`.
 
+This repository: <https://github.com/vdirienzo/woodwork-orch> (private), branch `main`.
+
 ```
 issue/PR -> snapshot -> select -> claim (draft PR) -> brief -> implement -> review -> gate
         -> squash -> publish -> triage -> merge -> close
