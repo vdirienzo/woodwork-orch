@@ -209,7 +209,8 @@ class TestSignals(Base):
         self.assertEqual(self.loop("pause", "--freeze").returncode, 0)
         self.assertTrue(wait_for(lambda: proc_state(child.pid) == "T"))
         self.assertEqual(self.loop("pause", "--stop").returncode, 0)
-        self.assertIsNotNone(child.wait(timeout=10), "a stopped process ignored the SIGTERM")
+        self.assertTrue(wait_for(lambda: child.poll() is not None, timeout=5),
+                        "a stopped process ignored the SIGTERM")
         self.assertEqual(child.returncode, -signal.SIGTERM)
 
     def test_a_pid_that_is_not_ours_is_not_signalled(self) -> None:

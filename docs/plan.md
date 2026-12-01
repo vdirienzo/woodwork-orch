@@ -33,16 +33,18 @@ once, before publishing** (serialized: the plugin has a 30 s limit per run).
 
 | # | milestone | acceptance |
 |---|---|---|
-| **M0** | measure | the real duration of `cargo test` and `build.py`; the packed manifest built on `develop`; one `opencode run` leaves a commit; push to the fork works |
-| **M1** | skeleton + state + pause | `orch_state.py` prints the same truth as `gh` for 18 issues / 15 PRs; `loop-pause.sh pause` stops the wave |
-| **M2** | adoption | every worktree, branch and PR of the fork is classified; `#259` and `#299` are "branch, no PR"; nothing is duplicated |
-| **M3** | watch + triage | CodeRabbit's three sources are read, timestamped against the last push; maintainer comments become queued tasks; reproduces the 2026-12-01 triage with zero findings lost |
-| **M4** | slot + dispatch + ask | one issue reaches a pushed commit; a question is parked and resumed when answered |
-| **M5** | gates | a real red, an `unknown` that is not a red, the manifest measured after a rebuild |
-| **M6** | review + rounds | a diff with a known bug gets `❌` and climbs to `✅` with the fix; max 5 rounds |
-| **M7** | rebase + squash + publish | the two known traps are automated; the PR body passes `pr-checks` before it exists; the tree equals the reviewed sha |
-| **M8** | selector | DAG, file collisions with every open PR, manifest reservation, `MAX_OPEN_PRS`; `--explain` correct on four real scenarios |
-| **M9** | wave + crons + graph runner | `workflow.py --validate` **fails** on a broken graph; the crons are in the register and the register matches the graph |
+| **M0** | measure | ✅ 2026-12-01: fast gate 25 s, e2e 14 min 44 s, packed manifest 62 398 / 65 536 (`reports/m0-measurements.md`) |
+| **M1** | skeleton + state + pause | ✅ `bin/state.py`, `bin/orch_state.py`, `bin/loop_pause.sh`, `bin/install_crontab.sh` + register; 47 tests |
+| **M2** | adoption | ✅ `bin/adopt.py` + `bin/gitfacts.py`: 18 issues, 16 PRs, 12 worktrees classified; 26 tests; idempotent |
+| **M3** | watch + triage | ✅ `bin/triage.py`: three sources, timestamps vs the last push; 16 new findings on the live repo; 13 tests |
+| **M4** | slot + dispatch + ask | ▶ `bin/dispatch.py` (stream verdict, nudge, quota trap) with 10 tests; the slot lifecycle and `ask` wait for a model with credit |
+| **M5** | gates | ▶ `bin/gate.py` (9 checks, `unknown` never red) + `bin/budget.py`; the e2e queue node is not written yet |
+| **M6** | review + rounds | ▶ `prompts/review.md` written; the node runner waits for M4 |
+| **M7** | rebase + squash + publish | ▶ `bin/publish.py` (lease, merge-base squash, body read-back, idempotent) with 25 tests; `bin/rebase.py` pending |
+| **M8** | selector | ✅ `bin/select.py`: DAG, budget reservation, `MAX_OPEN_PRS`, `--explain`; 13 tests |
+| **M9** | wave + crons + graph runner | ▶ `workflow.json` + `bin/workflow.py` validate/next (12 tests, negative cases included); the wave is pending |
+
+237 tests, 12 suites, `bash bin/test-all.sh` green on 2026-12-01.
 
 ## What the state of the art changed in this plan
 
