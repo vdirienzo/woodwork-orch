@@ -43,6 +43,7 @@ timeline features. It is true now, so no doc change was needed.
 | manifest | 62 399 / 65 536 (+0 against `origin/develop`) |
 | examples / generated / help links | ok |
 | base | **6 commits behind** `develop` — a warning, not a red |
+| `python3 build.py` | **PASS**, 648 s, manifest 62 399 (the gate's model, byte for byte) |
 
 `bin/gate.py` reported **RED on `examples/` and `docs/banner.png`** on the first run: it diffed
 against `origin/develop`, which had moved, so the base's own commits read as the branch's. Fixed in
@@ -53,6 +54,12 @@ the gate (merge-base, and "behind" is its own warning) — the tool was wrong, n
 Squashed to one commit (`193a30a`) on the branch's merge-base, `git add -A`, the tree verified
 against the reviewed head (`git diff --stat c1418e0 HEAD` = the fix only), and pushed with
 `--force-with-lease=fix/334-cutlist-scope:c1418e0`.
+
+## Closed
+
+Answered in the thread (`discussion_r4758959549`) with the sha and the numbers, and the queue entry
+is `done` with the note (`bin/task.py done`). Re-running the triage keeps that status: a task that
+is closed is not offered again.
 
 ## What this exercise proved missing
 
