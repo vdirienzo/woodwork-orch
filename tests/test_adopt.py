@@ -736,14 +736,35 @@ class Rules(Case):
         self.assertEqual(cls["issues"]["410"]["verdict"], "blocked")
         self.assertEqual(cls["issues"]["410"]["blocked_by"], [411])
 
-        self.mini([self.issue(410)], [], {}, [])  # 411 is gone: closed
+        self.mini([self.issue(410, labels=["accepted"])], [], {}, [])  # 411 is gone: closed
         cls = self.classify()
         self.assertEqual(cls["issues"]["410"]["verdict"], "free")
         self.assertEqual(cls["issues"]["410"]["blocked_by"], [])
 
     def test_an_issue_no_one_holds_is_free(self):
-        self.mini([self.issue(420)], [], {}, [])
+        self.mini([self.issue(420, labels=["accepted"])], [], {}, [])
         self.assertEqual(self.classify()["issues"]["420"]["verdict"], "free")
+
+    def test_an_unaccepted_issue_is_needs_triage_not_free(self):
+        # upstream (#353/#389): only an issue labelled `accepted` may start - the maintainer
+        # decides first; #385/#386 carry enhancement, needs-triage and no accepted label
+        self.mini([self.issue(421, labels=["enhancement", "needs-triage"])], [], {}, [])
+        cls = self.classify()
+        self.assertEqual(cls["issues"]["421"]["verdict"], "needs-triage")
+        self.assertEqual(cls["issues"]["421"]["claim"]["kind"], "none")
+
+    def test_a_deps_ruling_is_above_the_accepted_gate(self):
+        self.write_json(self.deps, {**DEPS_2026_12_01,
+                                    "needs_design": {"422": "no spec yet"}})
+        self.mini([self.issue(422, labels=["enhancement"])], [], {}, [])
+        self.assertEqual(self.classify()["issues"]["422"]["verdict"], "needs-design")
+
+    def test_an_unaccepted_issue_a_branch_holds_is_still_taken(self):
+        self.mini([self.issue(423, labels=["enhancement"])], [],
+                  {"fix/423-work": self.branch("fix/423-work",
+                                               worktree="/worktrees/fix/423-work")},
+                  [self.worktree("fix/423-work", issue=423)])
+        self.assertEqual(self.classify()["issues"]["423"]["verdict"], "taken")
 
     def test_two_branches_on_one_file_are_contested(self):
         self.mini([self.issue(430), self.issue(431)], [],

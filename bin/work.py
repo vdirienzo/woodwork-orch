@@ -1248,10 +1248,21 @@ def _gh_json(*args: str):
         raise CouldNotCheck(f"gh api {' '.join(args)} did not return JSON: {exc}") from exc
 
 
+def _label_names(doc: dict) -> list[str]:
+    """The lower-cased label names of a GitHub issue: the REST API's objects, or plain strings."""
+    out = []
+    for label in doc.get("labels") or []:
+        name = label.get("name") if isinstance(label, dict) else label
+        if isinstance(name, str) and name.strip():
+            out.append(name.strip().lower())
+    return out
+
+
 def claim_check(issue: int, pr: int | None, branch: str | None = None) -> dict:
-    """F56: right before a claim becomes visible, GitHub is read again: the issue is open, no
-    other pull request holds it, and fewer than MAX_OPEN_PRS of ours are open. `pr` is the
-    claim's own draft (M14): it counts against neither. Returns {"title", "body_sha256"}."""
+    """F56: right before a claim becomes visible, GitHub is read again: the issue is open, carries
+    the maintainer's `accepted` label (#353/#389), no other pull request holds it, and fewer than
+    MAX_OPEN_PRS of ours are open. `pr` is the claim's own draft (M14): it counts against neither.
+    Returns {"title", "body_sha256"}."""
     upstream = os.environ.get("UPSTREAM_REPO") or "TomasDJo/solidcraft-woodwork"
     owner = (os.environ.get("FORK_REPO") or "vdirienzo/solidcraft-woodwork").split("/")[0]
     doc = _gh_json(f"repos/{upstream}/issues/{issue}")
@@ -1261,6 +1272,9 @@ def claim_check(issue: int, pr: int | None, branch: str | None = None) -> dict:
         raise Refused(f"#{issue} is a pull request, not an issue")
     if doc.get("state") != "open":
         raise Refused(f"issue #{issue} is {doc.get('state')}: nothing to claim")
+    if "accepted" not in _label_names(doc):
+        raise Refused(f"issue #{issue} is not accepted: only an issue labelled `accepted` may "
+                      "be claimed (the maintainer decides first)")
     pulls = _gh_json("-X", "GET", f"repos/{upstream}/pulls", "-f", "state=open",
                      "-f", "per_page=100")
     if not isinstance(pulls, list):

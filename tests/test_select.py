@@ -57,8 +57,10 @@ class SelectTest(Base):
 
     def test_the_cheapest_free_issue_wins(self):
         self.write("issues", {
-            "10": {"number": 10, "verdict": "free", "manifest_bytes": 400},
-            "11": {"number": 11, "verdict": "free", "manifest_bytes": 100},
+            "10": {"number": 10, "verdict": "free", "manifest_bytes": 400,
+                   "labels": ["accepted"]},
+            "11": {"number": 11, "verdict": "free", "manifest_bytes": 100,
+                   "labels": ["accepted"]},
         })
         r = self.call()
         self.assertEqual(r.returncode, 0)
@@ -67,15 +69,40 @@ class SelectTest(Base):
     def test_a_bug_wins_over_an_enhancement_of_the_same_cost(self):
         self.write("issues", {
             "10": {"number": 10, "verdict": "free", "manifest_bytes": 100,
-                   "labels": ["enhancement"]},
-            "11": {"number": 11, "verdict": "free", "manifest_bytes": 100, "labels": ["bug"]},
+                   "labels": ["enhancement", "accepted"]},
+            "11": {"number": 11, "verdict": "free", "manifest_bytes": 100,
+                   "labels": ["bug", "accepted"]},
         })
         r = self.call()
         self.assertIn("#11", r.stdout)
 
+    def test_an_unaccepted_issue_is_needs_triage_not_free(self):
+        # upstream (#353/#389): only an issue labelled `accepted` may start - the maintainer
+        # decides first. #385/#386 carry enhancement, needs-triage and no accepted label.
+        self.write("issues", {
+            "385": {"number": 385, "verdict": "free", "manifest_bytes": 1,
+                    "labels": ["enhancement", "needs-triage"]},
+        })
+        r = self.call()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("NONE", r.stdout)
+        listed = self.call("--list").stdout
+        self.assertIn("needs-triage", listed)
+        self.assertIn("maintainer decides first", listed)
+
+    def test_an_accepted_issue_is_still_selected(self):
+        self.write("issues", {
+            "392": {"number": 392, "verdict": "free", "manifest_bytes": 1,
+                    "labels": ["bug", "accepted"]},
+        })
+        r = self.call()
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("#392", r.stdout)
+
     def test_an_issue_that_does_not_fit_the_budget_is_dropped_with_the_reason(self):
         self.write("issues", {
-            "10": {"number": 10, "verdict": "free", "manifest_bytes": 900},
+            "10": {"number": 10, "verdict": "free", "manifest_bytes": 900,
+                   "labels": ["accepted"]},
         })
         self.write("policy", {"SLOTS": 1, "MAX_OPEN_PRS": 6, "MANIFEST_CAP": 500})
         self.write("budget", {"schema": 2, "cap": 500, "base_tip": {"packed": 100}, "items": {}})
@@ -85,7 +112,8 @@ class SelectTest(Base):
 
     def test_the_bytes_taken_by_an_issue_in_flight_are_reserved(self):
         self.write("issues", {
-            "10": {"number": 10, "verdict": "free", "manifest_bytes": 400},
+            "10": {"number": 10, "verdict": "free", "manifest_bytes": 400,
+                   "labels": ["accepted"]},
             "20": {"number": 20, "verdict": "taken", "reads": "waiting", "manifest_bytes": 300,
                    "work": "pr-120"},
         })
@@ -99,14 +127,16 @@ class SelectTest(Base):
 
     def test_too_many_open_prs_means_no_new_issue(self):
         self.write("prs", {str(n): {"number": n, "ours": True} for n in range(1, 7)})
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1,
+                                    "labels": ["accepted"]}})
         r = self.call()
         self.assertEqual(r.returncode, 1)
         self.assertIn("merge queue is the bottleneck", r.stdout)
 
     def test_a_queued_task_beats_a_free_issue(self):
         self.write("prs", {"377": {"number": 377, "ours": True}})
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1,
+                                    "labels": ["accepted"]}})
         self.write("queue", [{"id": "cr-377-1", "kind": "coderabbit", "pr": 377,
                               "status": "new"}])
         r = self.call()
@@ -137,7 +167,8 @@ class SelectTest(Base):
     def test_a_dependency_that_is_no_longer_open_is_satisfied(self):
         # deps.json is a human ruling; the open set is the live fact (measured 2026-12-01: #360
         # merged and #359 still read as blocked).
-        self.write("issues", {"297": {"number": 297, "verdict": "free", "manifest_bytes": 1}})
+        self.write("issues", {"297": {"number": 297, "verdict": "free", "manifest_bytes": 1,
+                                      "labels": ["accepted"]}})
         (self.dir / "deps.json").write_text(json.dumps({"blocked_by": {"297": [299]}}),
                                             encoding="utf-8")
         r = self.call()
@@ -159,13 +190,15 @@ class SelectTest(Base):
         self.assertEqual(r.returncode, 6)
 
     def test_an_unmeasured_budget_is_unknown_not_the_whole_cap(self):
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 999}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 999,
+                                    "labels": ["accepted"]}})
         r = self.call("--list")
         self.assertIn("unknown", r.stdout)
         self.assertIn("not measured", r.stdout)
 
     def test_the_json_shape(self):
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1,
+                                    "labels": ["accepted"]}})
         r = self.call("--json")
         res = json.loads(r.stdout)
         self.assertEqual(set(res), {"pick", "issues", "tasks", "room", "room_note",
@@ -187,7 +220,8 @@ class Write(Base):
             os.environ.pop("ORCH_DIR", None)
 
     def test_write_records_the_pick_and_its_inputs(self):
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0,
+                                    "labels": ["accepted"]}})
         r = self.call("--write")
         self.assertEqual(r.returncode, 0, r.stderr)
         sel = self.selection()
@@ -204,7 +238,8 @@ class Write(Base):
 
     def test_write_picks_new_issues_only_and_exits_0_whatever_the_pick(self):
         self.write("prs", {"377": {"number": 377, "ours": True}})
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1,
+                                    "labels": ["accepted"]}})
         self.write("queue", [{"id": "cr-377-1", "kind": "coderabbit", "pr": 377,
                               "status": "new"}])
         self.assertIn("TASK cr-377-1", self.call().stdout, "the human view is v1's")
@@ -217,8 +252,10 @@ class Write(Base):
                                 "reason": "6 of our pull requests are open (MAX_OPEN_PRS=6)"})
 
     def test_an_issue_an_open_item_holds_is_not_a_candidate(self):
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0},
-                              "11": {"number": 11, "verdict": "free", "manifest_bytes": 5}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0,
+                                     "labels": ["accepted"]},
+                              "11": {"number": 11, "verdict": "free", "manifest_bytes": 5,
+                                     "labels": ["accepted"]}})
         self.item("issue-10", issue=10)
         # a closed item holds nothing; keyed pr-111, it leaves issue-11 free for a claim
         self.item("pr-111", pr=111, issue=11, closed={"outcome": "abandoned"})
@@ -229,15 +266,18 @@ class Write(Base):
     def test_an_issue_whose_issue_item_was_closed_is_not_offered(self):
         # OB-10: a closed work/issue-N keeps its key, so `work.py claim` could never record #N
         # again - select must not offer it, and says why
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0},
-                              "11": {"number": 11, "verdict": "free", "manifest_bytes": 5}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0,
+                                     "labels": ["accepted"]},
+                              "11": {"number": 11, "verdict": "free", "manifest_bytes": 5,
+                                     "labels": ["accepted"]}})
         self.item("issue-10", issue=10, closed={"outcome": "abandoned", "by": "humano"})
         self.assertEqual(self.call("--write").returncode, 0)
         self.assertEqual(self.selection()["pick"]["issue"], 11)
         self.assertIn("issue-10 was closed (abandoned)", self.call("--list").stdout)
 
     def test_the_same_inputs_write_nothing_and_a_consumed_selection_is_redone(self):
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0,
+                                    "labels": ["accepted"]}})
         self.assertEqual(self.call("--write").returncode, 0)
         before = (self.dir / "state" / "selection.json").read_bytes()
         lines = (self.dir / "history.jsonl").read_text().splitlines()
@@ -279,7 +319,8 @@ class Order(Base):
 
 class Room(Base):
     def test_room_reserves_positive_deltas_of_open_items(self):
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0,
+                                    "labels": ["accepted"]}})
         self.item("pr-340", pr=340)
         self.item("pr-341", pr=341)
         self.item("pr-300", pr=300, closed={"outcome": "merged"})
@@ -295,7 +336,8 @@ class Room(Base):
 
     def test_room_uses_the_base_tip_not_the_last_branch(self):
         # v1 read `packed` - the size of whichever branch was gated last - as the base (N1)
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0,
+                                    "labels": ["accepted"]}})
         self.write("budget", {"packed": 62399, "sha": "193a30a", "cap": 65536})
         res = json.loads(self.call("--json").stdout)
         self.assertIsNone(res["room"], "no base_tip: the room is unknown")
@@ -311,7 +353,8 @@ class Unknown(Base):
     BUDGET = {"schema": 2, "cap": 65536, "base_tip": {"ref": "origin/develop", "packed": 62392}}
 
     def test_a_null_delta_makes_the_room_unknown_never_0(self):
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 5000}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 5000,
+                                    "labels": ["accepted"]}})
         self.item("pr-340", pr=340)
         self.item("pr-341", pr=341)
         self.write("budget", dict(self.BUDGET, items={
@@ -328,7 +371,8 @@ class Unknown(Base):
         self.assertEqual(self.selection()["pick"]["issue"], 10)
 
     def test_an_over_cap_delta_stays_reserved(self):
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 1,
+                                    "labels": ["accepted"]}})
         self.item("pr-340", pr=340)
         self.item("pr-300", pr=300, closed={"outcome": "merged"})
         self.write("budget", dict(self.BUDGET, items={
@@ -349,7 +393,8 @@ class Rule(Base):
         self.assertIn(self.RULE, doc)
         self.assertNotIn("more than MAX_OPEN_PRS", doc)
         self.assertIn(self.RULE, (ORCH / "config.env.example").read_text(encoding="utf-8"))
-        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0}})
+        self.write("issues", {"10": {"number": 10, "verdict": "free", "manifest_bytes": 0,
+                                    "labels": ["accepted"]}})
         self.write("prs", {str(n): {"number": n, "ours": True} for n in range(1, 6)})
         self.assertIn("ISSUE #10", self.call().stdout, "5 open < 6: a new issue may start")
         self.write("prs", {str(n): {"number": n, "ours": True} for n in range(1, 7)})

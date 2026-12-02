@@ -15,7 +15,8 @@ verdict:
   blocked       a number in deps.json's blocked_by is still open
   not-work      deps.json says it is not work (an upstream ask, an issue he cannot close)
   needs-design  deps.json says it needs another design first
-  free          none of the above
+  needs-triage  no `accepted` label: the maintainer decides first (#353/#389)
+  free          none of the above, and labelled `accepted`
 
 and every open PR `ours`/`holds`/`stale`/`collision`/`files`/`open_findings`, every worktree its
 issue/state/sha_pushed/behind, and `contested`: each file that two or more units of work touch.
@@ -95,7 +96,8 @@ import work  # noqa: E402  work records, their measurements, the v1 migration
 
 FIX_BRANCH = re.compile(r"^fix/(\d+)-")
 CLOSING = re.compile(r"(closes|fixes|part of|refs)\s+#(\d+)", re.I)
-VERDICTS = ("taken", "maintainer", "blocked", "not-work", "needs-design", "free")
+VERDICTS = ("taken", "maintainer", "blocked", "not-work", "needs-design", "needs-triage",
+            "free")
 DEP_KEYS = ("blocked_by", "not_work", "needs_design", "maintainer")
 USAGE = ("usage: adopt.py [--snapshot FILE] [--gitfacts FILE] [--deps FILE] [--dry-run] [--json]")
 
@@ -241,6 +243,16 @@ def branch_index(facts: dict) -> dict[str, dict]:
     return out
 
 
+def accepted(issue: dict) -> bool:
+    """The upstream contract (#353/#389, AGENTS.md/CONTRIBUTING.md/woodwork-contributing): only
+    an issue the maintainer labelled `accepted` may start - he decides first."""
+    for label in issue.get("labels") or []:
+        name = label.get("name") if isinstance(label, dict) else label
+        if isinstance(name, str) and name.lower() == "accepted":
+            return True
+    return False
+
+
 def classify(snapshot: dict, facts: dict, deps: dict, queue=None) -> dict:
     """The v1 classification: one verdict per open issue, the PRs, the worktrees, the contested
     files. Pure: the v2 fields of work items come from annotate()."""
@@ -290,7 +302,12 @@ def classify(snapshot: dict, facts: dict, deps: dict, queue=None) -> dict:
             claim["branch"] = sorted(branches_of[n])[0]
         else:
             blockers = [b for b in deps["blocked_by"].get(n, []) if b in open_issue]
-            verdict = "blocked" if blockers else "free"
+            if blockers:
+                verdict = "blocked"
+            elif not accepted(issue):
+                verdict = "needs-triage"
+            else:
+                verdict = "free"
 
         files = set(pr_files_by_issue.get(n, set()))
         if claim["branch"] and claim["kind"] == "branch":
@@ -830,6 +847,8 @@ def render(cls: dict, written: list[str] | None) -> str:
             detail = f"#{claim['pr']} {claim['branch']} ({pr.get('author')}, {how})"
         elif issue["verdict"] == "blocked":
             detail = f"waits for {', '.join('#' + str(b) for b in issue['blocked_by'])}"
+        elif issue["verdict"] == "needs-triage":
+            detail = "not accepted: the maintainer decides first"
         out.append(f"  #{n:<4} {issue['verdict']:<12} {detail}".rstrip())
 
     out.append("")

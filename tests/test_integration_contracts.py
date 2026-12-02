@@ -416,7 +416,8 @@ class Base(unittest.TestCase):
                             "state": "open", "updated_at": iso(t - 7200), "comments": 0,
                             "created_at": iso(t - 86400), "body": issue_body,
                             "body_sha256": sha256(issue_body)}]
-                + [{"number": n, "title": f"issue {n}", "labels": [], "state": "open",
+                # an extra issue stands for one the loop may start: the accepted gate (#353/#389)
+                + [{"number": n, "title": f"issue {n}", "labels": ["accepted"], "state": "open",
                     "updated_at": iso(t - 7200), "comments": 0, "created_at": iso(t - 86400),
                     "body": f"the body of #{n}", "body_sha256": sha256(f"the body of #{n}")}
                    for n in extra_issues],

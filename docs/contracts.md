@@ -207,6 +207,11 @@ The fields added while building it, each because a consumer needed it: `prs[].pu
 
 ## 8. Claims
 
+- **Only an issue labelled `accepted` can be claimed.** The upstream contract (`AGENTS.md`,
+  `CONTRIBUTING.md`, `woodwork-contributing/SKILL.md`; #353/#389) leaves the decision to the
+  maintainer: `select` and `adopt` classify an unaccepted issue `needs-triage`, never `free`, and
+  `work.py claim --check` (and therefore the normal `claim`) refuses it with exit 1. `--no-check`
+  keeps its documented bypass; a `--pr P` takeover of an accepted issue is unchanged.
 - `CLAIM_MODE=draft-pr`: the claim is a **draft PR** whose body carries `Closes #N`, which is what
   Woodwork's own claim bot reads (`scripts/claim/claim.js`). The human runs `work.py claim --check`
   **before** opening it, and records it afterwards with `work.py claim … --pr P` (P is excluded

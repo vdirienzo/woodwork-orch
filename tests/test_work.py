@@ -1162,9 +1162,11 @@ class Answer(Base):
 class Claim(Base):
     """F56: a claim re-reads GitHub right before it records anything."""
 
-    def table(self, issue_state="open", prs=None) -> dict:
-        return {"repos/up/repo/issues/400": {"json": {"number": 400, "state": issue_state,
-                                                      "title": "Drawers: a sled", "body": "Body"}},
+    def table(self, issue_state="open", prs=None, labels=None) -> dict:
+        labels = [{"name": "accepted"}] if labels is None else labels
+        return {"repos/up/repo/issues/400": {"json": {
+                    "number": 400, "state": issue_state, "title": "Drawers: a sled",
+                    "body": "Body", "labels": labels}},
                 "repos/up/repo/pulls": {"json": prs or []}}
 
     def pr(self, number, login, body="", head="x"):
@@ -1220,6 +1222,30 @@ class Claim(Base):
                          **self.gh(self.table(prs=[self.pr(501, "maint", "Fixes #400")])))
         self.assertEqual(taken.returncode, 1)
         self.assertEqual(self.tree_bytes(), before)
+
+    def test_an_unaccepted_issue_is_refused_by_check_and_by_the_claim(self):
+        # upstream (#353/#389): only an issue labelled `accepted` may be claimed - the maintainer
+        # decides first. #385/#386 carry enhancement, needs-triage and no accepted label.
+        labels = [{"name": "enhancement"}, {"name": "needs-triage"}]
+        env = self.gh(self.table(labels=labels))
+        before = self.tree_bytes()
+        check = self.cli("claim", "--check", "--issue", "400", **env)
+        self.assertEqual(check.returncode, 1, check.stdout + check.stderr)
+        self.assertIn("accepted", check.stderr)
+        self.assertIn("maintainer decides first", check.stderr)
+        claim = self.claim(**env)
+        self.assertEqual(claim.returncode, 1, claim.stdout + claim.stderr)
+        self.assertIn("accepted", claim.stderr)
+        self.assertFalse(self.path("work/issue-400").exists())
+        self.assertEqual(self.tree_bytes(), before, "a refused claim writes nothing")
+
+    def test_an_accepted_issue_can_be_checked_and_claimed(self):
+        env = self.gh(self.table())
+        check = self.cli("claim", "--check", "--issue", "400", **env)
+        self.assertEqual(check.returncode, 0, check.stderr)
+        claim = self.claim(**env)
+        self.assertEqual(claim.returncode, 0, claim.stderr)
+        self.assertTrue(self.path("work/issue-400").exists())
 
     def test_the_claims_own_draft_pr_is_not_a_conflict(self):
         # M14: the human opened the draft (it closes #400 and is one of ours) before claiming;

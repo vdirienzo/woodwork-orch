@@ -136,8 +136,18 @@ def room_of(budget, pol: dict, records: dict) -> tuple[int | None, str]:
                                      f"for {counted} open item(s)")
 
 
+def accepted(issue: dict) -> bool:
+    """The upstream contract (#353/#389, AGENTS.md/CONTRIBUTING.md/woodwork-contributing): only
+    an issue the maintainer labelled `accepted` may start - he decides first."""
+    for label in issue.get("labels") or []:
+        name = label.get("name") if isinstance(label, dict) else label
+        if isinstance(name, str) and name.lower() == "accepted":
+            return True
+    return False
+
+
 def classify(issue: dict, deps: dict, open_numbers: set[str]) -> tuple[str, str]:
-    """free | blocked | maintainer | not-work | needs-design | taken, and why."""
+    """free | blocked | maintainer | not-work | needs-design | needs-triage | taken, and why."""
     n = str(issue.get("number"))
     if n in deps.get("not_work", {}):
         return "not-work", deps["not_work"][n]
@@ -150,7 +160,12 @@ def classify(issue: dict, deps: dict, open_numbers: set[str]) -> tuple[str, str]
     blocked = [b for b in deps.get("blocked_by", {}).get(n, []) if str(b) in open_numbers]
     if blocked:
         return "blocked", f"waits for {', '.join('#' + str(b) for b in blocked)}"
-    return (issue.get("verdict") or "free"), issue.get("why") or ""
+    verdict = issue.get("verdict") or "free"
+    # A free issue needs the maintainer's `accepted` label. An issue an open item already holds
+    # (taken) is unaffected: the gate is about starting, not about work in flight.
+    if verdict == "free" and not accepted(issue):
+        return "needs-triage", "no accepted label: the maintainer decides first"
+    return verdict, issue.get("why") or ""
 
 
 def rank(issues: dict, prs: dict, queue: list, pol: dict, deps: dict, records: dict | None = None,
