@@ -60,7 +60,7 @@ limit per run. A verdict holds for a tree, not a sha.
 | **M9** | lanes + crons + graph runner | ✅ v2: the wave is gone; `workflow.json` v2 (21 nodes, 41 edges, 54 signals, 17 validator checks), `bin/workflow.py` (decide, `--next --json`), `bin/runner.py` (three lanes) |
 | **M10** | loop v2 | ✅ 2026-12-01: every finding of `reports/loop-graph-audit.md` closed with a test (`docs/loop-v2.md` §9), three QA rounds, the activation runbook in `reports/loop-v2-report.md` |
 
-1528 tests, 30 suites, `bash bin/test-all.sh` green on 2026-12-02 (v2.3 final, at the code freeze).
+1532 tests, 30 suites, `bash bin/test-all.sh` green on 2026-12-02 (v2.3 final, at the code freeze).
 
 ## What the state of the art changed in this plan
 

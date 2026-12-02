@@ -64,12 +64,17 @@ Nunca: mergear PRs, editar/cerrar issues, pedir "approved-for-ci", ni pushear a 
 | snapshot, adopt, triage, select | loop (observe lane) | `bash bin/watch.sh`; local writes only |
 | claim | **human / orchestrator** | `work.py claim --check`, branch + worktree, draft PR, `work.py claim --pr` |
 | brief | loop | `bin/brief.py` (deterministic) |
-| implement | **human / delegated subagent** | brief + `prompts/implement.md`, one commit, push to `fork`, `work.py record … implement` |
-| review | **human / delegated subagent** | `prompts/review.md`, independent read, `work.py record … review --verdict` |
+| implement | **human / delegated subagent** | brief + `prompts/implement.md` **and the product `AGENTS.md` + `.agents/skills/`**, one commit, push to `fork`, `work.py record … implement` |
+| review | **human / delegated subagent** | `prompts/review.md` **and the product `AGENTS.md` + `.agents/skills/`**, independent read, `work.py record … review --verdict` |
 | fix (fix rounds) | loop, when `MODEL_FIX` is set | `bin/agent_run.py` through the work lane |
 | gate, gate-e2e | loop | work lane (`bin/gate.py`) and heavy lane (`bin/gate_e2e_queue.sh`) |
 | publish, reply, done, close | loop | `bin/publish.py`, `bin/reply.py`, `bin/close.py` |
 | ask, rebase, vouch, resume | **human** | `bin/work.py answer/resume/vouch`, `bin/task.py promote` |
+
+The implement and review subagents read the product worktree's current contract — `AGENTS.md`,
+`CONTRIBUTING.md` and the `.agents/skills/` their brief names — not only `prompts/*.md`, which is a
+copy. For a picture or a `pr_shots.py --upload` question, see the screenshots safety note in those
+prompts: never upload raw in this clone.
 
 ## Invariants that cost a revert
 

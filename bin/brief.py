@@ -67,6 +67,19 @@ WHERE = {"inline": "an inline comment on the diff", "review": "a review body",
          "conversation": "the pull request's conversation"}
 VERDICTS = (("fast", "the fast gate"), ("e2e", "the e2e build"), ("review", "the review"))
 AREA = re.compile(r"^src/([A-Za-z0-9_-]+)/")
+PRODUCT_RULES = (
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".agents/skills/woodwork-contributing/SKILL.md",
+    ".agents/skills/woodwork-tests/SKILL.md",
+)
+FIX_SKILL = ".agents/skills/woodwork-review-loop/SKILL.md"
+SHOTS_SKILL = ".agents/skills/woodwork-screenshots/SKILL.md"
+SHOTS_NOTE = ("read its rules; never run scripts/pr_shots.py --upload raw in this clone, where "
+              "origin is upstream and fork is ours: a wrapper that pushes to fork's pr-media is "
+              "a pending orchestrator task; `No picture: <reason>` is valid when nothing is "
+              "visible")
+SRC_PATH = re.compile(r"\bsrc/[A-Za-z0-9_./-]+\b")
 EXCERPT_LINES = 40
 TEXT_MAX = 20000
 STATUS = "status: DONE, status: DONE_WITH_CONCERNS, status: NEEDS_CONTEXT or status: BLOCKED"
@@ -187,6 +200,36 @@ def areas(item: dict, pr: dict | None, tasks: list[dict]) -> list[str]:
     files = list((pr or {}).get("files") or []) + [t.get("path") for t in tasks]
     found = sorted({m.group(1) for f in files if isinstance(f, str) for m in [AREA.match(f)] if m})
     return [f"docs/dev/{a}.md" for a in found] + ["docs/dev/known-limits.md"]
+
+
+def changed_files(pr: dict | None, tasks: list[dict], issue: dict | None) -> list[str]:
+    """The files the change touches, as far as the brief knows them: the pull request's file list
+    and the findings' paths; before a pull request exists, the `src/...` and `plugin.json` the
+    issue body names in its Where section."""
+    files = list((pr or {}).get("files") or []) + [t.get("path") for t in tasks]
+    if issue is not None:
+        body = issue.get("body") or ""
+        files += SRC_PATH.findall(body)
+        if re.search(r"\bplugin\.json\b", body):
+            files.append("plugin.json")
+    return [f for f in files if isinstance(f, str)]
+
+
+def visible(files: list[str]) -> bool:
+    """A change the user can see: `src/` or `plugin.json`. A text-only change (docs, a test file)
+    is not visible and needs no picture."""
+    return any(f == "plugin.json" or f.startswith("src/") for f in files)
+
+
+def read_first(fix: bool, files: list[str]) -> list[str]:
+    """The product's own contract and skills, before the area docs: the developer's current rules
+    live there, not only in prompts/*.md (reports/skills-comparison-2026-12-02.md)."""
+    out = [f"- {d} (in the product worktree)" for d in PRODUCT_RULES]
+    if fix:
+        out.append(f"- {FIX_SKILL} (in the product worktree)")
+    if visible(files):
+        out.append(f"- {SHOTS_SKILL} (in the product worktree: {SHOTS_NOTE})")
+    return out
 
 
 def red_verdicts(item: dict, root: Path) -> list[str]:
@@ -317,6 +360,7 @@ def build(item: dict, queue: list, snapshot: dict | None, answers: dict, prs: di
             raise Missing(f"issue #{item.get('issue')} is not in the snapshot")
         title = f"# Brief: {key}, implement issue #{item.get('issue')}"
 
+    files = changed_files(pr, tasks, issue)
     out = [title, "", f"inputs: {digest(inputs)}",
            f"worktree: {item.get('worktree')} (branch {item.get('branch')})", ""]
     if pr is not None:
@@ -351,8 +395,8 @@ def build(item: dict, queue: list, snapshot: dict | None, answers: dict, prs: di
                 "", fenced(entry.get("body") or ""), ""]
         if entry.get("body_truncated"):
             out += ["(the snapshot truncated this body: read the rest on GitHub)", ""]
-    out += ["## Read first", ""] + [f"- {d} (in the worktree, when it exists)"
-                                     for d in areas(item, pr, tasks)] + [""]
+    out += ["## Read first", ""] + read_first(fix, files) + \
+           [f"- {d} (in the worktree, when it exists)" for d in areas(item, pr, tasks)] + [""]
     red = red_verdicts(item, root)
     if red:
         out += ["## The last red verdicts (what failed last time)", ""] + red

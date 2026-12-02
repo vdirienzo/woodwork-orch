@@ -526,6 +526,73 @@ class Findings(Base):
         self.assertEqual(state.read("work/pr-340")["brief"]["inputs"]["red"]["fast"], "9" * 40)
 
 
+class ReadingList(Base):
+    def section(self, **kw) -> str:
+        return self.text(**kw).split("## Read first", 1)[1].split("\n## ", 1)[0]
+
+    def test_a_fix_brief_names_the_product_contract_and_skills_before_the_area_docs(self):
+        # The product worktree carries AGENTS.md, CONTRIBUTING.md and the skills; the brief must
+        # point at them, and at the fix-round skill, before the area docs
+        # (reports/skills-comparison-2026-12-02.md, "Gap table" skills row).
+        self.run_brief("--item", "pr-340")
+        section = self.section()
+        expected = ["AGENTS.md", "CONTRIBUTING.md",
+                    ".agents/skills/woodwork-contributing/SKILL.md",
+                    ".agents/skills/woodwork-tests/SKILL.md",
+                    ".agents/skills/woodwork-review-loop/SKILL.md",
+                    ".agents/skills/woodwork-screenshots/SKILL.md",
+                    "docs/dev/cutlist.md"]
+        positions = [section.index(p) for p in expected]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("product worktree", section)
+        self.assertIn("never run scripts/pr_shots.py --upload raw", section)
+
+    def test_an_issue_brief_names_the_contract_and_the_screenshots_skill_for_a_visible_change(self):
+        # Before a pull request exists the issue's Where section names the files: a src/ change is
+        # visible, so the screenshots skill is on the list; the fix-round skill is not.
+        rec = {k: v for k, v in self.item.items() if k != "round"}
+        rec.update(key="issue-380", kind="issue", pr=None, issue=380, issues=[380])
+        body = ISSUE_BODY + "\nWhere\n\nsrc/cutlist/mod.rs\n"
+        snap = json.loads(json.dumps(SNAPSHOT))
+        snap["issues"][1]["body"] = body
+        snap["issues"][1]["body_sha256"] = sha(body)
+        self.seed(snapshot=snap, **{"work/issue-380": rec})
+        code, _, err = self.run_brief("--item", "issue-380")
+        self.assertEqual(code, 0, err)
+        section = self.section(name="implement.md", key="issue-380")
+        for path in ("AGENTS.md", "CONTRIBUTING.md",
+                     ".agents/skills/woodwork-contributing/SKILL.md",
+                     ".agents/skills/woodwork-tests/SKILL.md",
+                     ".agents/skills/woodwork-screenshots/SKILL.md"):
+            self.assertIn(path, section)
+        self.assertNotIn("woodwork-review-loop", section)
+
+    def test_a_text_only_issue_brief_omits_the_screenshots_skill(self):
+        rec = {k: v for k, v in self.item.items() if k != "round"}
+        rec.update(key="issue-380", kind="issue", pr=None, issue=380, issues=[380])
+        self.seed(**{"work/issue-380": rec})
+        code, _, err = self.run_brief("--item", "issue-380")
+        self.assertEqual(code, 0, err)
+        section = self.section(name="implement.md", key="issue-380")
+        self.assertIn("AGENTS.md", section)
+        self.assertNotIn("woodwork-screenshots", section)
+        self.assertNotIn("woodwork-review-loop", section)
+
+    def test_a_fix_brief_without_src_or_plugin_json_omits_the_screenshots_skill(self):
+        files = ["docs/usage.md", "tests/test_cutlist.py"]
+        prs = json.loads(json.dumps(PRS))
+        prs["340"]["files"] = files
+        snap = json.loads(json.dumps(SNAPSHOT))
+        snap["prs"][0]["files"] = files
+        queue = json.loads(json.dumps(QUEUE))
+        for task in queue:
+            task["path"] = "docs/usage.md" if task["id"] == "cr-340-4756532939" else None
+            task["line"] = None
+        self.seed(queue=queue, prs=prs, snapshot=snap)
+        self.run_brief("--item", "pr-340")
+        self.assertNotIn("woodwork-screenshots", self.section())
+
+
 class Exits(Base):
     def test_no_open_round_and_no_issue_is_1(self):
         rec = {k: v for k, v in self.item.items() if k != "round"}

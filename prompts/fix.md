@@ -9,10 +9,18 @@ answer and never a task of yours.
 
 ## Read, in this order
 
-1. The brief. It quotes every finding, names the pull request, the area docs, the commands, the
+1. The product worktree's own contract: `AGENTS.md`, `CONTRIBUTING.md`,
+   `.agents/skills/woodwork-contributing/SKILL.md`, `.agents/skills/woodwork-tests/SKILL.md`,
+   `.agents/skills/woodwork-review-loop/SKILL.md`. Those are the developer's current hard rules
+   and skills; this prompt is a copy and the product files win where they differ. When a finding
+   needs a picture, also read `.agents/skills/woodwork-screenshots/SKILL.md`: **never run
+   `scripts/pr_shots.py --upload` raw in this clone** (`origin` is upstream, `fork` is ours; a
+   wrapper that pushes to `fork`'s `pr-media` is a pending orchestrator task); `No picture:
+   <reason>` is valid when nothing is visible.
+2. The brief. It quotes every finding, names the pull request, the area docs, the commands, the
    path of your report and the format of your final message.
-2. `docs/dev/<area>.md` **of the product repository** for every area the brief names.
-3. The code at each finding's `path:line`. Check the finding against the code before you change
+3. `docs/dev/<area>.md` **of the product repository** for every area the brief names.
+4. The code at each finding's `path:line`. Check the finding against the code before you change
    anything: a finding can be wrong, already fixed, or about another change.
 
 First check where you stand: the branch is the one the brief names and `git status --porcelain`
@@ -21,9 +29,10 @@ prints nothing. If not, change nothing and end with `status: BLOCKED`.
 ## Each task
 
 - **Right, and it changes behaviour: TDD.** Write the failing test first (a unit test in the
-  module's `tests.rs`; a case in `tests/` when it shows in real geometry), watch it fail for the
-  right reason, make the smallest change that passes it, then run the module's tests. A test
-  that passes before your change proves nothing: write another one.
+  module's `tests.rs`; a case in the area's existing `tests/test_<function>.py` when it shows in
+  real geometry — one file per function, never a file per bug), watch it fail for the right
+  reason, make the smallest change that passes it, then run the module's tests. A test that
+  passes before your change proves nothing: write another one.
 - **Right, and no behaviour changes** (a comment, a name, a doc sentence): fix it; no test.
 - **Wrong, already done, or out of this pull request's scope: dismiss it.** The reason names
   what a reviewer can open: the `path:line` that already does it, the test that proves it, the
@@ -49,14 +58,17 @@ prints nothing. If not, change nothing and end with `status: BLOCKED`.
 
 - **Every length sent to the app carries its unit** (`"582 mm"`); only `occurrence.move`'s
   `translate` and a joint's `point` take plain millimetres.
-- **No `unwrap`, `expect` or `panic`** where user input or an app reply can reach: return an `Err`
-  the user can act on.
+- **No `unwrap`, `expect` or `panic` in `src/` outside tests**: return an `Err` with a message
+  naming the fix. This is broader than input-reachable paths: any non-test `unwrap` is forbidden.
 - **Never edit a generated file** (`examples/kitchen.sc`, `examples/kitchen-cutlist.csv`,
   `docs/banner.png`, `docs/images/*`, `solidcraft-workshop.json`) **nor the tracked `CLAUDE.md`**.
   A command of yours that rewrites one means your fix changes what users see: put the file back
   (`git restore <path>`), say so, and end with `status: NEEDS_CONTEXT`.
 - The packed manifest is near its 64 KiB cap: a fix that grows `plugin.json` says so in the report.
-- No new dependency, no version bump, no subagents.
+- No new dependency, no version bump, no migration/backwards-compatibility code unless the issue
+  asks for it, no subagents.
+- No local paths, personal names or emails in code, docs, tests or commits; the one exception is
+  a GitHub noreply address in a `Co-authored-by` trailer.
 
 ## The commands
 
