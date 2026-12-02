@@ -9,8 +9,8 @@ Status: **paused** (2026-12-02T22:53Z, `locks/loop-paused`, mode stop) after val
 lane. Issue #392 is [PR #395](https://github.com/TomasDJo/solidcraft-woodwork/pull/395), which
 went through the first automatic fix round (3 CodeRabbit findings, a real `opencode run`) and is
 waiting. #379 merged upstream and the loop closed it. #356, #368, #377, #383 and #384 were
-rebased, gated, e2e green and pushed; #382 is rebased and gated/e2e green but its publish-update
-was deliberately not run before the pause. New #399 and #400 are `needs-triage` (no `accepted`),
+rebased, gated, e2e green and pushed; #382 completed the same path afterwards (`644a727`), so
+every worktree branch is on the fork. New #399 and #400 are `needs-triage` (no `accepted`),
 so there is nothing the gate lets start. Resume with `bash bin/loop_pause.sh resume`.
 
 ## What was done, in order
