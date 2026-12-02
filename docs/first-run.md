@@ -114,6 +114,22 @@ usually enough: `parked: manual:implement`, `waiting for manual task …`, or th
 hold. Then `python3 bin/work.py show <key>` for the item, `python3 bin/task.py list --new` for new
 tasks, and `bash bin/report.sh` for the whole picture.
 
+## Next after this run
+
+- **#380 — not queued: taken.** TomasDJo is assigned, the issue carries `in progress` and
+  `accepted`, and his draft PR #396 (`feat/380-torsion-box`) holds it. Do not touch it.
+- **#385 and #386 — free when checked (2026-12-02):** no assignee, no branch, no PR, no comments.
+  They are queued after #392, oldest first, which is also `select`'s order among equal costs.
+- **Caveat on #385/#386:** they carry `enhancement, needs-triage`, **not `accepted`**.
+  `pr-checks.yml` refuses an outside contributor's PR until the linked issue has `accepted`; the
+  loop has no rule that reads that label, so `publish` would open a PR that upstream CI rejects
+  until the maintainer accepts the issue. Decide before claiming them.
+
+The loop has no separate issue backlog: `select` writes one pick, `claim` consumes it, and the
+next pick can only name another free issue while `open_ours < MAX_OPEN_PRS`. With #392 published
+the count is 12, so the cap has to be raised again (to 14) to let #385 and then #386 start one at
+a time.
+
 ## The suite: always through `bin/test-all.sh`
 
 It sets a temporary `ORCH_DIR` per suite. Running `python3 -m pytest` directly fails 24
