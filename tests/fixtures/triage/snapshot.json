@@ -117,7 +117,8 @@
        "state": "COMMENTED", "body": "Review body we already answered.",
        "body_sha256": "dummy", "url": "https://example.test/102/9102"},
       {"id": 9105, "author": "vdirienzo", "submitted_at": "2026-12-01T12:20:00Z",
-       "state": "COMMENTED", "body": "",
+       "state": "COMMENTED",
+       "body": "Answering https://example.test/102/9102: addressed in the next commit.",
        "body_sha256": "dummy", "url": "https://example.test/102/9105"}
     ],
     "103": [

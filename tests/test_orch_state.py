@@ -191,6 +191,14 @@ class TestReads(Base):
         self.assertIn("i-299-1", out, "a queued task on the issue belongs in the view")
         self.assertIn("4321", out, "the slot holding the issue belongs in the view")
 
+    def test_an_unknown_manifest_is_shown_unknown_not_0(self) -> None:
+        issues = json.loads((self.orch / "state" / "issues.json").read_text())
+        issues["299"]["manifest_bytes"] = None  # a null delta: the merge-base was not measured
+        st.write("issues", issues, "set:issues")
+        out = self.run_state("issue", "299").stdout
+        self.assertRegex(out, r"(?m)^manifest\s+unknown")
+        self.assertNotRegex(out, r"(?m)^manifest\s+0 bytes")
+
     def test_an_unknown_issue_is_a_real_failure_not_a_usage_error(self) -> None:
         proc = self.run_state("issue", "999")
         self.assertEqual(proc.returncode, 1)
@@ -278,6 +286,158 @@ class TestRefusals(Base):
         self.assertIn(EMPTY_HINT, proc.stdout)
         self.assertNotIn("9999", proc.stdout)
         self.assertNotIn("9999", (self.orch / "state.json").read_text(encoding="utf-8"))
+
+
+class V2(Base):
+    """The v2 views (docs/loop-v2.md §7.3): work items, one item, marks, backoffs, leases."""
+
+    def seed_v2(self) -> None:
+        st.write("policy", {"SLOTS": 1, "MAX_OPEN_PRS": 6, "E2E_GATE": "before-publish",
+                            "CLAIM_MODE": "draft-pr"}, "set:policy")
+        st.write("snapshot", {"schema": 1, "fetched_at": "2026-12-01T18:10:01Z", "issues": [],
+                              "prs": []}, "snapshot")
+        st.write("work/pr-340", {
+            "schema": 1, "key": "pr-340", "kind": "pr", "pr": 340, "issue": 334, "issues": [334],
+            "title": "Cut list: only Woodwork's own parts", "branch": "fix/334-cutlist-scope",
+            "worktree": "/wt/fix-334", "head": "9d2f1aa" + "0" * 33, "head_tree": "t1",
+            "dirty": False, "fork_head": "c1418e0" + "0" * 33, "node": "gate", "visit": 4,
+            "node_since": "2026-12-01T19:00:00Z", "rondas": {"fix": 1},
+            "round": {"n": 1, "tasks": ["cr-340-1"], "closed_at": None},
+            "verdicts": {"fast": {"tree": "t1", "verdict": "green", "sha": "9d2f1aa"},
+                         "e2e": {"tree": "t0", "verdict": "red", "sha": "c1418e0"},
+                         "review": None},
+            "parked": None, "closed": None}, "test:seed")
+        st.write("work/issue-259", {
+            "schema": 1, "key": "issue-259", "kind": "issue", "pr": None, "issue": 259,
+            "issues": [259], "branch": "fix/259-runner-pitch", "head": None, "node": "claimed",
+            "visit": 0, "parked": {"reason": "adopted-branch", "wake_on": "human"},
+            "closed": None}, "test:seed")
+        st.write("work/issue-359", {
+            "schema": 1, "key": "issue-359", "kind": "issue", "issue": 359, "node": "close",
+            "visit": 0, "closed": {"outcome": "issue-closed", "by": "migrate"}}, "test:seed")
+        st.write("slots/1", {"schema": 2, "n": 1, "state": "leased",
+                             "lease": "L20261201T183012-pr-340-fix-7f3a",
+                             "holder": {"subject": "pr-340", "node": "fix", "visit": 3},
+                             "pid": None, "heartbeat": "2026-12-01T18:30:12Z",
+                             "deadline": "2026-12-01T22:00:00Z"}, "set:slot")
+        st.write("slots/2", {"n": 2, "state": "idle", "issue": 262,
+                             "branch": "fix/262-sled-drawer", "pid": None}, "set:slot")
+        st.write("marks", {"triage": {"snapshot": st.version("snapshot"),  # QA-I-60's format
+                                      "at": "2026-12-01T18:12:41Z"},
+                           "adopt": {"snapshot": "fetched:2026-12-01T17:00:00Z",
+                                     "deps": "absent", "at": "2026-12-01T17:01:00Z"}},
+                 "test:seed")
+        st.write("backoff", {"github": {"failures": 3, "until": "2099-01-01T00:00:00Z",
+                                        "last_error": "gh api 502", "escalated": False},
+                             "node:adopt:-": {"failures": 9, "until": None, "escalated": True,
+                                              "last_error": "boom"},
+                             "node:gate:pr-1": {"failures": 1, "until": "2000-01-01T00:00:00Z",
+                                                "escalated": False}}, "test:seed")
+        st.write("queue", [
+            {"id": "cr-340-1", "kind": "coderabbit", "pr": 340, "status": "taken",
+             "taken_by": "pr-340"},
+            {"id": "man-fix-pr-340-c1418e0-v3", "kind": "manual", "node": "fix",
+             "subject": "pr-340", "status": "new"},
+            {"id": "q-pr-340-gate-v4", "kind": "question", "node": "gate", "subject": "pr-340",
+             "status": "new"},
+            {"id": "q-pr-9-gate-v1", "kind": "question", "subject": "pr-9", "status": "done"}],
+            "set:queue")
+        st.write("attempts", {"gate:pr-340": {"count": 1, "last_code": 1}}, "test:seed")
+
+    def test_the_work_view_is_one_line_per_item(self) -> None:
+        self.seed_v2()
+        proc = self.run_state("work")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout, r"(?m)^pr-340\s+gate\s+4\s+9d2f1aa\s+green\s+red\(old\)\s+-")
+        self.assertRegex(proc.stdout, r"(?m)^issue-259\s+claimed\s+0\s+-\s+-\s+-\s+adopted-branch")
+        self.assertRegex(proc.stdout, r"(?m)^issue-359\s+close.*closed:issue-closed")
+        data = json.loads(self.run_state("work", "--json").stdout)
+        self.assertEqual(set(data), {"pr-340", "issue-259", "issue-359"})
+
+    def test_the_item_view_is_everything_about_one_item(self) -> None:
+        self.seed_v2()
+        proc = self.run_state("item", "pr-340")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        out = proc.stdout
+        for text in ("pr-340", "fix/334-cutlist-scope", "gate", "cr-340-1",
+                     "man-fix-pr-340-c1418e0-v3", "q-pr-340-gate-v4",
+                     "L20261201T183012-pr-340-fix-7f3a", "gate:pr-340"):
+            self.assertIn(text, out)
+        data = json.loads(self.run_state("item", "pr-340", "--json").stdout)
+        self.assertEqual(data["record"]["key"], "pr-340")
+        self.assertEqual({t["id"] for t in data["tasks"]},
+                         {"cr-340-1", "man-fix-pr-340-c1418e0-v3", "q-pr-340-gate-v4"})
+        self.assertEqual(data["lease"]["n"], 1)
+        self.assertEqual(self.run_state("item", "pr-999").returncode, 1)
+        self.assertEqual(self.run_state("item").returncode, 2)
+        self.assertEqual(self.run_state("item", "Not A Key").returncode, 2)
+
+    def test_a_capacity_park_is_automatic_not_a_human_park(self) -> None:
+        # REG-3's park (wake_on capacity) ends when a slot frees: no human is waited for
+        self.seed_v2()
+        rec = st.read("work/pr-340")
+        rec["parked"] = {"reason": "escalated:fix", "node": "fix", "wake_on": "capacity",
+                         "since": "2026-12-01T19:30:00Z", "task": None, "detail": "no slot"}
+        st.write("work/pr-340", rec, "test:seed")
+        out = self.run_state().stdout
+        self.assertRegex(out, r"(?m)^work\s+2 open: claimed 1, gate 1; parked issue-259; "
+                              r"waiting for capacity \(automatic\) pr-340; 1 closed")
+        self.assertRegex(self.run_state("work").stdout,
+                         r"(?m)^pr-340\s.*escalated:fix \(automatic: capacity\)$")
+
+    def test_marks_say_whether_each_input_is_current(self) -> None:
+        self.seed_v2()
+        proc = self.run_state("marks")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertRegex(proc.stdout, r"(?m)^triage\s.*snapshot current")
+        self.assertRegex(proc.stdout, r"(?m)^adopt\s.*snapshot stale")
+        data = json.loads(self.run_state("marks", "--json").stdout)
+        self.assertEqual(data["triage"]["current"], {"snapshot": True})
+        self.assertFalse(data["adopt"]["current"]["snapshot"])
+
+    def test_backoff_shows_the_active_ones(self) -> None:
+        self.seed_v2()
+        out = self.run_state("backoff").stdout
+        self.assertRegex(out, r"(?m)^github\s+failures 3\s+active until 2099-01-01T00:00:00Z")
+        self.assertRegex(out, r"(?m)^node:adopt:-\s+failures 9\s+escalated")
+        self.assertRegex(out, r"(?m)^node:gate:pr-1\s+failures 1\s+over")
+
+    def test_slots_shows_leases_and_flags_v1_files(self) -> None:
+        self.seed_v2()
+        out = self.run_state("slots").stdout
+        self.assertRegex(out, r"(?m)^1\s+leased\s+L20261201T183012-pr-340-fix-7f3a\s+pr-340/fix")
+        self.assertRegex(out, r"(?m)^2\s+idle\s+262.*v1 slot file: run bin/work.py migrate")
+
+    def test_the_summary_adds_the_loop_the_leases_the_items_and_what_waits_for_a_human(self) -> None:
+        self.seed_v2()
+        (self.orch / "locks").mkdir(exist_ok=True)
+        (self.orch / "locks" / "loop-paused").write_text(
+            json.dumps({"paused_at": "2026-12-01T19:00:00Z", "mode": "freeze", "by": "x"}))
+        out = self.run_state().stdout
+        self.assertRegex(out, r"(?m)^loop\s+paused \(freeze\) since 2026-12-01T19:00:00Z")
+        self.assertRegex(out, r"(?m)^leases\s+1/1 held: pr-340/fix; 1 v1 slot file")
+        self.assertRegex(out, r"(?m)^work\s+2 open: claimed 1, gate 1; parked issue-259; 1 closed")
+        self.assertRegex(out, r"(?m)^backoff\s+2 active: github, node:adopt:-")
+        self.assertRegex(out, r"(?m)^human\s+1 manual task\(s\), 1 question\(s\) open")
+        (self.orch / "locks" / "loop-paused").unlink()
+        self.assertRegex(self.run_state().stdout, r"(?m)^loop\s+running")
+
+    def test_the_summary_counts_the_legacy_tasks(self) -> None:
+        self.seed_v2()
+        queue = json.loads((self.orch / "state" / "queue.json").read_text())
+        queue += [{"id": f"cr-9-{n}", "kind": "coderabbit", "pr": 9, "status": "new",
+                   "legacy": True, "stale": True} for n in range(3)]
+        queue.append({"id": "cr-9-9", "kind": "coderabbit", "pr": 9, "status": "dismissed",
+                      "legacy": True})
+        st.write("queue", queue, "set:queue")
+        out = self.run_state().stdout
+        self.assertRegex(out, r"(?m)^legacy\s+3 task\(s\) from before v2")
+
+    def test_the_v2_views_survive_an_empty_state(self) -> None:
+        for view in ("work", "marks", "backoff"):
+            proc = self.run_state(view)
+            self.assertEqual(proc.returncode, 0, f"{view}: {proc.stderr}")
+            self.assertIn(EMPTY_HINT, proc.stdout, view)
 
 
 if __name__ == "__main__":

@@ -5,17 +5,22 @@
 # is one idempotent command. Edit this file, run the installer; never edit inside the block.
 #
 # The schedule is quoted because it holds spaces: <name> "<five cron fields>" <script>.
-# The script is relative to ORCH_DIR, and the installed line no-ops while it does not exist (the
-# wave, pipeline, watch and report scripts arrive with M9), so installing this register early is
-# harmless: it writes one block and nothing runs.
+# The script is relative to ORCH_DIR. Each installed line runs it as
+#     [ -f <script> ] && flock -n <ORCH_DIR>/locks/cron-<name>.lock bash <script>
+# so a tick that is still running makes the next one return at once instead of overlapping it
+# (F22), a wrapper committed without its mode bit still runs (N8), and a script that does not exist
+# yet is a no-op: installing this register before a wrapper lands is harmless.
 #
+# One job per lane (docs/loop-v2.md §6.1); each lane wrapper is `runner.py --lane <lane>`. The v1
+# woodwork-wave job (bin/wave.sh) is gone: its nodes (select, close) live in the lanes.
 # Logs: each job writes to logs/cron-<name>.log, relative to ORCH_DIR.
 
-woodwork-wave      "*/10 * * * *"   bin/wave.sh
-woodwork-pipeline  "*/5 * * * *"    bin/pipeline.sh
+# observe lane: snapshot, adopt, triage, select; reaps expired leases.
 woodwork-watch     "*/15 * * * *"   bin/watch.sh
-# The heavy node: the graph proposes it and never runs it; the queue drains one e2e at a time
-# (build.py measured at 14 min 44 s, docs/known-limits.md).
+# work lane: claim and every item node; reaps, and consumes the agents' results.
+woodwork-pipeline  "*/5 * * * *"    bin/pipeline.sh
+# heavy lane: one gate-e2e per tick, oldest first (build.py measured at 14 min 44 s,
+# docs/known-limits.md).
 woodwork-gate-e2e  "*/5 * * * *"    bin/gate_e2e_queue.sh
 # A daily report. The brief writes "16 * * *" (four fields, which cron refuses): minute 0, hour 16,
 # every day is the reading that makes a report a report. Say so if it was meant to be hourly.

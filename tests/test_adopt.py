@@ -5,12 +5,15 @@ Run: python3 -m unittest discover -s tests -p 'test_adopt.py'
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -178,50 +181,52 @@ class RealShape(Case):
         self.assertIn("dry run: nothing written", res.stdout)
         self.assertEqual(list(self.orch.iterdir()), [])
 
-    def test_the_second_run_changes_nothing_on_disk(self):
+    def state_files(self) -> dict[str, bytes]:
+        return {str(p.relative_to(self.orch)): p.read_bytes()
+                for p in (self.orch / "state").rglob("*.json")}
+
+    def test_the_second_run_writes_nothing_but_its_mark(self):
         first = self.adopt()
         self.assertEqual(first.returncode, 0, first.stderr)
-        state = (self.orch / "state.json").read_bytes()
-        history = (self.orch / "history.jsonl").read_bytes()
-        slots = sorted(p.name for p in (self.orch / "state" / "slots").glob("*.json"))
-        # 11 of the 12 worktrees: fix/359 had its pull request merged (#360), so its branch is
-        # merged work, not work in flight (2026-12-01, measured).
-        self.assertEqual(len(slots), 11)
         self.assertIn("wrote", first.stdout)
+        before = self.state_files()
+        lines = (self.orch / "history.jsonl").read_text().splitlines()
 
         second = self.adopt()
         self.assertEqual(second.returncode, 0, second.stderr)
-        self.assertEqual((self.orch / "state.json").read_bytes(), state)
-        self.assertEqual((self.orch / "history.jsonl").read_bytes(), history)
-        self.assertEqual(sorted(p.name for p in (self.orch / "state" / "slots").glob("*.json")),
-                         slots)
         self.assertIn("already up to date", second.stdout)
+        after = self.state_files()
+        self.assertEqual({k: v for k, v in after.items() if k != "state/marks.json"},
+                         {k: v for k, v in before.items() if k != "state/marks.json"})
+        new_lines = (self.orch / "history.jsonl").read_text().splitlines()[len(lines):]
+        self.assertEqual([json.loads(x)["action"] for x in new_lines], ["mark:adopt"])
 
-    def test_a_slot_an_agent_holds_is_not_reset(self):
+    def test_a_lease_an_agent_holds_is_never_touched(self):
         self.assertEqual(self.adopt().returncode, 0)
-        slot = json.loads((self.orch / "state" / "slots" / "1.json").read_text())
-        slot.update(state="reviewing", node="review", turns=4)
-        self.write_json(self.orch / "state" / "slots" / "1.json", slot)
+        held = {"schema": 2, "n": 1, "state": "leased", "lease": "L20261201T183012-pr-340-fix-7f3a",
+                "holder": {"subject": "pr-340", "node": "fix", "visit": 3, "lane": "work",
+                           "kind": "agent"}, "pid": None, "heartbeat": "2026-12-01T18:30:12Z"}
+        (self.orch / "state" / "slots").mkdir()
+        self.write_json(self.orch / "state" / "slots" / "1.json", held)
+        raw = (self.orch / "state" / "slots" / "1.json").read_bytes()
         self.assertEqual(self.adopt().returncode, 0)
-        after = json.loads((self.orch / "state" / "slots" / "1.json").read_text())
-        self.assertEqual(after["state"], "reviewing")
-        self.assertEqual(after["node"], "review")
-        self.assertEqual(after["turns"], 4)
-        self.assertEqual(after["branch"], slot["branch"])
+        self.assertEqual((self.orch / "state" / "slots" / "1.json").read_bytes(), raw)
 
-    def test_a_slot_for_a_branch_that_is_gone_is_reported_not_pruned(self):
-        self.assertEqual(self.adopt().returncode, 0)
+    def test_a_v1_slot_for_a_branch_that_is_gone_is_archived_not_deleted(self):
+        (self.orch / "state" / "slots").mkdir(parents=True)
         gone = {"n": 13, "state": "waiting", "issue": 999, "branch": "fix/999-gone",
                 "worktree": "/worktrees/fix-999-gone", "target_dir": "/targets/slot-13",
                 "pid": None, "node": None, "turns": 0, "started_at": None, "heartbeat": None,
                 "sha_pushed": None}
         self.write_json(self.orch / "state" / "slots" / "13.json", gone)
-        cls = json.loads(self.adopt("--json").stdout)
-        self.assertTrue(any("slot-13" in w for w in cls["warnings"]), cls["warnings"])
-        self.assertEqual(json.loads((self.orch / "state" / "slots" / "13.json").read_text()), gone)
-        first = json.loads((self.orch / "state" / "slots" / "1.json").read_text())
-        self.assertEqual(first["branch"], "fix/259-runner-pitch")
-        self.assertEqual(first["state"], "waiting")  # an orphan is not an agent of ours
+        raw = (self.orch / "state" / "slots" / "13.json").read_bytes()
+        self.assertEqual(self.adopt().returncode, 0)
+        self.assertFalse((self.orch / "state" / "slots" / "13.json").exists())
+        self.assertEqual((self.orch / "state" / "archive" / "slots-v1" / "13.json").read_bytes(),
+                         raw)
+        item = json.loads((self.orch / "state" / "work" / "issue-999.json").read_text())
+        self.assertEqual(item["closed"]["outcome"], "issue-closed")  # #999 is not open
+        self.assertEqual(item["legacy_slot"], gone)
 
     def test_an_issue_that_is_no_longer_open_leaves_the_state(self):
         self.assertEqual(self.adopt().returncode, 0)
@@ -233,6 +238,436 @@ class RealShape(Case):
         issues = json.loads((self.orch / "state" / "issues.json").read_text())
         self.assertNotIn("259", issues)
         self.assertEqual(len(issues), 17)
+
+
+class V2(Case):
+    """adopt v2 on the real 2026-12-01 read (docs/loop-v2.md §7.3)."""
+
+    def setUp(self):
+        super().setUp()
+        self.snapshot = REAL_SNAPSHOT
+        self.facts = REAL_GITFACTS
+        self.fetched = json.loads(REAL_SNAPSHOT.read_text(encoding="utf-8"))["fetched_at"]
+
+    def run_ok(self, *args: str) -> subprocess.CompletedProcess:
+        res = self.adopt(*args)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return res
+
+    def item(self, key: str) -> dict:
+        return json.loads((self.orch / "state" / "work" / f"{key}.json").read_text())
+
+    def state_json(self, name: str):
+        return json.loads((self.orch / "state" / f"{name}.json").read_text())
+
+    def keys(self) -> list[str]:
+        return sorted(p.stem for p in (self.orch / "state" / "work").glob("*.json"))
+
+    def write_v1_slots(self) -> dict[int, dict]:
+        docs = {int(n): d for n, d in json.loads(
+            (ROOT / "tests" / "fixtures" / "work" / "slots-v1-2026-12-01.json").read_text())
+            ["slots"].items()}
+        (self.orch / "state" / "slots").mkdir(parents=True)
+        for n, doc in docs.items():
+            self.write_json(self.orch / "state" / "slots" / f"{n}.json", doc)
+        return docs
+
+
+class Marks(V2):
+    """F11: adopt records the versions it consumed, even when it changed nothing."""
+
+    def test_adopt_marks_even_when_nothing_changed(self):
+        self.run_ok()
+        first = self.state_json("marks")["adopt"]
+        self.assertTrue(first["snapshot"].startswith(f"fetched:{self.fetched}+"), first)
+        self.assertTrue(first["deps"].startswith("sha256:"))
+        self.run_ok()
+        lines = [json.loads(x) for x in
+                 (self.orch / "history.jsonl").read_text().splitlines()]
+        self.assertEqual(sum(1 for x in lines if x["action"] == "mark:adopt"), 2)
+        self.assertEqual(self.state_json("marks")["adopt"]["snapshot"], first["snapshot"])
+
+    def test_the_mark_is_the_version_of_what_was_read(self):
+        # the default paths: the state's own snapshot and ORCH_DIR/deps.json (what the engine
+        # compares, docs/loop-v2.md §1.5)
+        (self.orch / "state").mkdir()
+        (self.orch / "state" / "snapshot.json").write_bytes(REAL_SNAPSHOT.read_bytes())
+        (self.orch / "deps.json").write_bytes(self.deps.read_bytes())
+        res = run(["--gitfacts", str(self.facts)], self.orch)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        sys.path.insert(0, str(ROOT / "bin"))
+        import state as st
+        os.environ["ORCH_DIR"] = str(self.orch)
+        try:
+            mark = self.state_json("marks")["adopt"]
+            self.assertEqual(mark["snapshot"], st.version("snapshot"))
+            self.assertEqual(mark["deps"], st.version("deps"))
+        finally:
+            os.environ.pop("ORCH_DIR", None)
+
+    def test_a_dry_run_writes_nothing_not_the_mark_not_the_migration(self):
+        self.write_v1_slots()
+        before = sorted(p for p in self.orch.rglob("*"))
+        res = self.adopt("--dry-run", "--json")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(sorted(p for p in self.orch.rglob("*")), before)
+        plan = json.loads(res.stdout)["plan"]
+        self.assertIn("archive/slots-v1/1", plan)
+        self.assertIn("work/pr-340", plan)
+
+
+class Prs(V2):
+    def test_prs_carry_state_open(self):
+        self.run_ok()
+        prs = self.state_json("prs")
+        self.assertEqual({p["state"] for p in prs.values()}, {"open"})
+        self.assertEqual(prs["340"]["work"], "pr-340")
+        self.assertIsNone(prs["369"]["work"], "the maintainer's PR is no item of ours")
+
+    def test_gate_is_derived_from_the_items_fast_verdict_for_the_pr_heads_tree(self):
+        self.run_ok()
+        sha = self.state_json("prs")["340"]["sha"]
+        self.assertEqual(self.state_json("prs")["340"]["gate"], {"verdict": "unknown", "sha": sha})
+        rec = self.item("pr-340")
+        rec.update(head=sha, head_tree="4be1" + "0" * 36, measured_at="2099-01-01T00:00:00Z",
+                   verdicts={"fast": {"sha": "9d2f" + "0" * 36, "tree": "4be1" + "0" * 36,
+                                      "verdict": "green", "at": "2026-12-01T18:00:00Z"},
+                             "e2e": None, "review": None})
+        self.write_json(self.orch / "state" / "work" / "pr-340.json", rec)
+        self.run_ok()
+        gate = self.state_json("prs")["340"]["gate"]
+        self.assertEqual((gate["verdict"], gate["sha"], gate["tree"]),
+                         ("green", sha, "4be1" + "0" * 36))
+        rec["verdicts"]["fast"]["tree"] = "other" + "0" * 35   # a verdict for another tree
+        self.write_json(self.orch / "state" / "work" / "pr-340.json", rec)
+        self.run_ok()
+        self.assertEqual(self.state_json("prs")["340"]["gate"]["verdict"], "unknown")
+
+
+class Work(V2):
+    """F21, F47, F48: work items live in work/<key>; slots are leases, written only by lease.py
+    and, once, by the migration."""
+
+    OURS = ["pr-340", "pr-341", "pr-356", "pr-358", "pr-361", "pr-368", "pr-377", "pr-378",
+            "pr-379"]
+
+    def test_adopt_writes_no_slot_file(self):
+        self.run_ok()
+        self.assertEqual(list((self.orch / "state").glob("slots/*.json")), [])
+        self.assertEqual(self.keys(), sorted(self.OURS + ["issue-259", "issue-299"]))
+
+    def test_a_pr_of_ours_becomes_a_waiting_item(self):
+        self.run_ok()
+        rec = self.item("pr-340")
+        self.assertEqual((rec["kind"], rec["pr"], rec["issue"], rec["issues"]),
+                         ("pr", 340, 334, [334]))
+        self.assertEqual((rec["node"], rec["visit"], rec["created_by"]), ("waiting", 0, "adopt"))
+        self.assertEqual((rec["branch"], rec["worktree"]),
+                         ("fix/334-cutlist-scope", "/worktrees/fix-334-cutlist-scope"))
+        self.assertEqual(rec["pr_known_since"], self.fetched)
+        snap = json.loads(REAL_SNAPSHOT.read_text(encoding="utf-8"))
+        body = next(i["body_sha256"] for i in snap["issues"] if i["number"] == 334)
+        self.assertEqual(rec["issue_bodies"], {"334": body})
+        self.assertEqual(rec["fork_head"], "c1418e03e4846e62ec3831e981f3e4a8009d7700")
+        self.assertEqual(rec["fork_expect"], rec["fork_head"],
+                         "B3: the fork head adopt observed, vouched for once")
+        self.assertIsNone(rec["parked"])
+
+    def test_a_fix_branch_without_a_pr_is_a_claimed_item_parked_for_a_human(self):
+        self.run_ok()
+        rec = self.item("issue-259")
+        self.assertEqual((rec["node"], rec["pr"], rec["branch"]),
+                         ("claimed", None, "fix/259-runner-pitch"))
+        self.assertEqual((rec["parked"]["reason"], rec["parked"]["wake_on"]),
+                         ("adopted-branch", "human"))
+        self.assertIsNone(rec["parked"]["node"], "OB-11: a human decides where it goes")
+        self.assertNotIn("issue-261", self.keys(), "a ruling (needs-design) beats a branch")
+
+    def test_the_refresh_keeps_the_runners_fields_and_fork_expect(self):
+        self.run_ok()
+        rec = self.item("pr-340")
+        rec.update(node="gate", visit=7, parked={"reason": "manual:fix"}, rondas={"fix": 1},
+                   round={"n": 1, "tasks": ["cr-340-1"], "closed_at": None},
+                   fork_expect="e" * 40, fork_head="f" * 40, fork_head_at="2026-01-01T00:00:00Z",
+                   title="old title")
+        self.write_json(self.orch / "state" / "work" / "pr-340.json", rec)
+        self.run_ok()
+        after = self.item("pr-340")
+        for field in ("node", "visit", "parked", "rondas", "round", "fork_expect"):
+            self.assertEqual(after[field], rec[field], field)
+        self.assertEqual(after["fork_head"], "c1418e03e4846e62ec3831e981f3e4a8009d7700",
+                         "fork_head is an observation: refreshed")
+        self.assertNotEqual(after["title"], "old title")
+
+    def test_issue_bodies_are_written_at_creation_only(self):
+        # v2.1 §1.4: after the creation only brief and work.py ack-body/answer write them - adopt
+        # filling a key later could mask the change issue_body_changed looks for (F41)
+        self.run_ok()
+        rec = self.item("pr-340")
+        rec["issue_bodies"] = {}
+        self.write_json(self.orch / "state" / "work" / "pr-340.json", rec)
+        self.run_ok()
+        self.assertEqual(self.item("pr-340")["issue_bodies"], {})
+
+    def test_the_fork_head_is_the_exact_ref(self):
+        # N14: a fork branch whose name merely ends like ours is not our head
+        facts = json.loads(REAL_GITFACTS.read_text(encoding="utf-8"))
+        facts["fork"]["branches"]["x/fix/334-cutlist-scope"] = "9" * 40
+        facts["fork"]["branches"] = dict(sorted(facts["fork"]["branches"].items()))
+        self.facts = self.write_json(self.tmp / "facts-suffix.json", facts)
+        self.run_ok()
+        self.assertEqual(self.item("pr-340")["fork_head"],
+                         "c1418e03e4846e62ec3831e981f3e4a8009d7700")
+
+    def test_a_newer_fork_observation_is_not_replaced_by_an_older_read(self):
+        self.run_ok()
+        rec = self.item("pr-340")
+        rec.update(fork_head="f" * 40, fork_head_at="2099-01-01T00:00:00Z")
+        self.write_json(self.orch / "state" / "work" / "pr-340.json", rec)
+        self.run_ok()
+        self.assertEqual(self.item("pr-340")["fork_head"], "f" * 40)
+
+    def test_measured_heads_come_from_the_git_read_and_busy_items_are_skipped(self):
+        facts = json.loads(REAL_GITFACTS.read_text(encoding="utf-8"))
+        facts["read_at"] = "2026-12-01T18:00:00Z"
+        for w in facts["worktrees"]:
+            w["tree"] = "t" * 40
+        self.facts = self.write_json(self.tmp / "facts-with-trees.json", facts)
+        (self.orch / "state" / "slots").mkdir(parents=True)
+        self.write_json(self.orch / "state" / "slots" / "1.json",
+                        {"schema": 2, "n": 1, "state": "leased", "lease": "L1-pr-341-fix-abcd",
+                         "holder": {"subject": "pr-341", "node": "fix"}, "pid": None})
+        self.run_ok()
+        rec = self.item("pr-340")
+        self.assertEqual((rec["head"], rec["head_tree"], rec["dirty"], rec["measured_at"]),
+                         ("c1418e03e4846e62ec3831e981f3e4a8009d7700", "t" * 40, False,
+                          "2026-12-01T18:00:00Z"))
+        self.assertTrue(rec["on_branch"], "M11: the worktree is on the item's branch")
+        self.assertIsNone(self.item("pr-341")["head"], "an agent holds pr-341: not measured")
+
+    def test_an_unreadable_slot_file_is_a_warning_and_stays(self):
+        # M-10: adopt's migration leaves it, and says so
+        (self.orch / "state" / "slots").mkdir(parents=True)
+        (self.orch / "state" / "slots" / "1.json").write_text("{not json", encoding="utf-8")
+        cls = json.loads(self.run_ok("--json").stdout)
+        self.assertTrue(any("slots/1" in w for w in cls["warnings"]), cls["warnings"])
+        self.assertEqual((self.orch / "state" / "slots" / "1.json").read_text(), "{not json")
+
+    def test_adopt_migrates_the_v1_slots_first(self):
+        docs = self.write_v1_slots()
+        self.run_ok()
+        self.assertEqual(sorted(p.name for p in (self.orch / "state" / "slots").glob("*.json")),
+                         ["1.json"])
+        self.assertEqual(len(list((self.orch / "state" / "archive" / "slots-v1").glob("*.json"))),
+                         12)
+        self.assertEqual(self.item("pr-340")["legacy_slot"], docs[8])
+        self.assertEqual(self.item("issue-359")["closed"]["outcome"], "issue-closed")
+        self.assertEqual(self.item("pr-340")["created_by"], "migrate")
+        migrated = self.item("pr-340")
+        self.assertEqual(migrated["pr_known_since"], self.fetched, "Minor 9")
+        self.assertEqual(migrated["fork_expect"], migrated["fork_head"],
+                         "B3: adopt vouches for the fork head it wrote, in the same transaction")
+        sys.path.insert(0, str(ROOT / "bin"))
+        import lease
+        os.environ["ORCH_DIR"] = str(self.orch)
+        try:
+            self.assertEqual(lease.acquire("pr-340", "fix", 1, 600)["n"], 1)
+        finally:
+            os.environ.pop("ORCH_DIR", None)
+
+
+class Lanes(Case):
+    """Small worlds for the PR lane: what adopt vouches for (QA-I-06), an adopted branch whose PR
+    shows up later (QA-I-05), and the fork read it records (QA-I-40)."""
+
+    BRANCH, WT = "fix/402-thing", "/worktrees/fix-402-thing"
+
+    def pr(self, number: int, head: str, sha: str = "a" * 40, draft: bool = False) -> dict:
+        return {"number": number, "title": f"PR {number}", "author": "vdirienzo", "head": head,
+                "base": "develop", "draft": draft, "sha": sha, "files": [],
+                "closing_issues": [402], "pushed_at": "2026-12-01T11:00:00Z"}
+
+    def world(self, prs: list[dict], head: str = "a" * 40, pushed: str | None = None,
+              extra: dict | None = None) -> None:
+        branches = {self.BRANCH: self.branch(self.BRANCH, head=head, pushed=pushed,
+                                             worktree=self.WT), **(extra or {})}
+        self.mini([{"number": 402}], prs, branches, [self.worktree(self.BRANCH, head=head)])
+
+    def run_ok(self) -> subprocess.CompletedProcess:
+        res = self.adopt()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return res
+
+    def rec(self, key: str) -> dict:
+        return json.loads((self.orch / "state" / "work" / f"{key}.json").read_text())
+
+    def put(self, key: str, **fields) -> None:
+        rec = self.rec(key)
+        rec.update(fields)
+        self.write_json(self.orch / "state" / "work" / f"{key}.json", rec)
+
+    def history(self) -> list[dict]:
+        return [json.loads(line) for line in
+                (self.orch / "history.jsonl").read_text().splitlines()]
+
+    def questions(self, key: str) -> list[dict]:
+        path = self.orch / "state" / "queue.json"
+        queue = json.loads(path.read_text()) if path.exists() else []
+        return [t for t in queue if t.get("kind") == "question" and t.get("subject") == key]
+
+    def test_adopt_vouches_only_for_a_fork_head_the_worktree_is_at(self):
+        # QA-I-06 (C-1's residue): someone else's push X is on our PR's branch and the worktree
+        # lacks it - fork_expect stays null (fork_expect_known False: a human vouches), at
+        # creation too; work.py vouch's rule
+        theirs = "9" * 40
+        self.world([self.pr(343, self.BRANCH, sha=theirs)], pushed=theirs)
+        self.run_ok()
+        rec = self.rec("pr-343")
+        self.assertEqual((rec["fork_head"], rec["fork_expect"]), (theirs, None))
+        self.world([self.pr(343, self.BRANCH, sha=theirs)], head=theirs)  # the worktree synced
+        self.run_ok()
+        self.assertEqual(self.rec("pr-343")["fork_expect"], theirs, "the worktree is X now")
+
+    def test_an_adopted_branch_takes_its_pr_into_the_pr_lane(self):
+        # QA-I-05: a PR adopt did not see when it adopted the branch (or the migration's
+        # snapshot missed) shows up: the item leaves `claimed` for `waiting`, unparked
+        self.world([])
+        self.run_ok()
+        rec = self.rec("issue-402")
+        self.assertEqual((rec["node"], rec["parked"]["reason"]), ("claimed", "adopted-branch"))
+        self.world([self.pr(510, self.BRANCH)])
+        lines = len(self.history())
+        self.run_ok()
+        rec = self.rec("issue-402")
+        self.assertEqual((rec["node"], rec["visit"], rec["parked"], rec["pr"], rec["fork_expect"]),
+                         ("waiting", 1, None, 510, "a" * 40))
+        moved = [h for h in self.history()[lines:] if h.get("action") == "adopt:pr-lane"]
+        self.assertEqual([(h.get("item"), h.get("pr")) for h in moved], [("issue-402", 510)])
+        self.assertEqual(self.questions("issue-402"), [])
+        lines = len(self.history())
+        self.run_ok()
+        self.assertEqual([h["action"] for h in self.history()[lines:]], ["mark:adopt"],
+                         "the next run has nothing left to do")
+
+    def test_a_claims_draft_pr_stays_in_the_issue_lane(self):
+        # the claim's own draft (`claim` run without --pr): recorded, and the item is briefed
+        # as claimed items are - the PR lane would skip the implementation
+        self.world([])
+        self.run_ok()
+        self.put("issue-402", parked=None)
+        self.world([self.pr(510, self.BRANCH, draft=True)])
+        self.run_ok()
+        rec = self.rec("issue-402")
+        self.assertEqual((rec["node"], rec["pr"]), ("claimed", 510))
+
+    def test_two_prs_for_an_adopted_branch_are_one_question(self):
+        # QA-I-05: adopt cannot tell which PR is the item's - nothing moves, one question
+        other = "fix/402-other"
+        self.world([])
+        self.run_ok()
+        self.world([self.pr(510, self.BRANCH), self.pr(511, other, sha="b" * 40)],
+                   extra={other: self.branch(other, head="b" * 40)})
+        self.run_ok()
+        rec = self.rec("issue-402")
+        self.assertEqual((rec["node"], rec["visit"], rec["parked"]["reason"]),
+                         ("claimed", 0, "adopted-branch"))
+        (question,) = self.questions("issue-402")
+        self.assertEqual((question["node"], question["status"]), ("adopt", "new"))
+        self.assertIn("#511", question["reason"])
+        self.run_ok()
+        self.assertEqual(len(self.questions("issue-402")), 1, "one question, not one per run")
+
+    def test_adopts_own_fork_read_is_a_read(self):
+        # QA-I-40: publish records fork_read false when its read-back failed; adopt's own read
+        # (a failed one is exit 6: nothing written) says true again, unless a newer one stands
+        self.world([self.pr(343, self.BRANCH)])
+        self.run_ok()
+        self.assertTrue(self.rec("pr-343")["fork_read"])
+        self.put("pr-343", fork_read=False, fork_head_at="2000-01-01T00:00:00Z")
+        facts = json.loads(self.facts.read_text())
+        self.write_json(self.facts, {**facts, "errors": ["git ls-remote --heads fork failed"]})
+        self.assertEqual(self.adopt().returncode, 6)
+        self.assertIs(self.rec("pr-343")["fork_read"], False, "a failed read changes nothing")
+        self.write_json(self.facts, facts)
+        self.run_ok()
+        self.assertIs(self.rec("pr-343")["fork_read"], True)
+        self.put("pr-343", fork_read=False, fork_head_at="2099-01-01T00:00:00Z")
+        self.run_ok()
+        self.assertIs(self.rec("pr-343")["fork_read"], False, "a newer observation stands")
+
+
+class Issues(V2):
+    def test_reads_is_the_items_node(self):
+        self.run_ok()
+        issues = self.state_json("issues")
+        self.assertEqual((issues["334"]["work"], issues["334"]["reads"]), ("pr-340", "waiting"))
+        self.assertEqual((issues["259"]["work"], issues["259"]["reads"]), ("issue-259", "claimed"))
+        self.assertEqual((issues["380"]["work"], issues["380"]["reads"]), (None, "free"))
+        rec = self.item("pr-340")
+        rec["node"] = "gate"
+        self.write_json(self.orch / "state" / "work" / "pr-340.json", rec)
+        self.run_ok()
+        self.assertEqual(self.state_json("issues")["334"]["reads"], "gate")
+
+    def test_manifest_bytes_is_the_items_positive_delta(self):
+        (self.orch / "state").mkdir()
+        self.write_json(self.orch / "state" / "budget.json", {
+            "schema": 2, "cap": 65536, "base_tip": {"packed": 62392},
+            "items": {"pr-340": {"delta": 7}, "pr-341": {"delta": -12}}})
+        self.run_ok()
+        issues = self.state_json("issues")
+        self.assertEqual(issues["334"]["manifest_bytes"], 7)
+        self.assertEqual(issues["335"]["manifest_bytes"], 0, "a negative delta reserves nothing")
+        self.assertEqual(issues["380"]["manifest_bytes"], 0)
+
+
+class Unknown(V2):
+    """publish-gate phase B: a null delta (the merge-base could not be measured) is unknown."""
+
+    def test_a_null_delta_is_an_unknown_manifest_never_0(self):
+        (self.orch / "state").mkdir()
+        self.write_json(self.orch / "state" / "budget.json", {
+            "schema": 2, "cap": 65536, "base_tip": {"packed": 62392},
+            "items": {"pr-340": {"packed": 62399, "merge_base_packed": None, "delta": None},
+                      "pr-341": {"packed": 66000, "merge_base_packed": 62392, "delta": 3608}}})
+        self.run_ok()
+        issues = self.state_json("issues")
+        self.assertIsNone(issues["334"]["manifest_bytes"], "unknown, never 0")
+        self.assertEqual(issues["335"]["manifest_bytes"], 3608, "an over-cap delta stays")
+        self.assertEqual(issues["346"]["manifest_bytes"], 0, "an item the gate never measured")
+
+
+class Locking(V2):
+    """F34: adopt reads what it rewrites under the lock, after its slow git read."""
+
+    def test_a_runner_write_during_the_git_read_is_kept(self):
+        self.run_ok()
+        sys.path.insert(0, str(ROOT / "bin"))
+        import adopt
+        import state as st
+        facts = json.loads(REAL_GITFACTS.read_text(encoding="utf-8"))
+        saved = os.environ.get("ORCH_DIR")
+        os.environ["ORCH_DIR"] = str(self.orch)
+
+        def gitfacts_while_the_runner_moves_the_item():
+            rec = st.read("work/pr-340")
+            rec.update(node="gate", visit=rec["visit"] + 1)
+            st.write("work/pr-340", rec, "runner:advance")  # another writer, mid-adopt
+            return facts
+        try:
+            with unittest.mock.patch.object(adopt, "run_gitfacts",
+                                            gitfacts_while_the_runner_moves_the_item):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    code = adopt.main(["--snapshot", str(self.snapshot), "--deps", str(self.deps)])
+        finally:
+            if saved is None:
+                os.environ.pop("ORCH_DIR", None)
+            else:
+                os.environ["ORCH_DIR"] = saved
+        self.assertEqual(code, 0)
+        rec = self.item("pr-340")
+        self.assertEqual((rec["node"], rec["visit"]), ("gate", 1))
+        self.assertEqual(self.state_json("issues")["334"]["reads"], "gate")
 
 
 class Rules(Case):
@@ -360,6 +795,39 @@ class Inputs(Case):
         self.assertEqual(res.returncode, 1)
         self.assertIn("blocked_by", res.stderr)
 
+    def test_deps_json_is_read_under_orch_dir(self):
+        # Minor 26: the file the watermark hashes (ORCH_DIR/deps.json), not bin/../deps.json
+        snap, facts = REAL_SNAPSHOT, REAL_GITFACTS
+        res = run(["--dry-run", "--snapshot", str(snap), "--gitfacts", str(facts)], self.orch)
+        self.assertEqual(res.returncode, 1, "no ORCH_DIR/deps.json: the repo's copy is not used")
+        self.assertIn(str(self.orch / "deps.json"), res.stderr)
+        self.write_json(self.orch / "deps.json", {**DEPS_2026_12_01,
+                                                  "not_work": {"380": "decided here"}})
+        res = run(["--dry-run", "--json", "--snapshot", str(snap), "--gitfacts", str(facts)],
+                  self.orch)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout)["issues"]["380"]["verdict"], "not-work")
+
+    def test_a_gitfacts_timeout_is_6(self):
+        # OB-9: a git read that does not answer is could-not-check, never an attempt (exit 1)
+        sys.path.insert(0, str(ROOT / "bin"))
+        import adopt
+        (self.orch / "state").mkdir()
+        self.write_json(self.orch / "state" / "snapshot.json",
+                        {"schema": 1, "fetched_at": "2026-12-01T18:00:00Z", "issues": [],
+                         "prs": []})
+        self.write_json(self.orch / "deps.json", {})
+        os.environ["ORCH_DIR"] = str(self.orch)
+        try:
+            for raised in (subprocess.TimeoutExpired(["gitfacts.py"], 600),
+                           OSError("no python3")):
+                with unittest.mock.patch.object(adopt.subprocess, "run", side_effect=raised), \
+                        contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(adopt.main([]), 6, raised)
+                self.assertIn("could not check", err.getvalue())
+        finally:
+            os.environ.pop("ORCH_DIR", None)
+
     def test_bad_usage_exits_2(self):
         self.assertEqual(run(["--nope"], self.orch).returncode, 2)
 
@@ -444,6 +912,147 @@ class GitFacts(unittest.TestCase):
                              capture_output=True, text=True, timeout=120)
         self.assertEqual(res.returncode, 6)
         self.assertIn("not a directory", res.stderr)
+
+
+class Gitfacts(unittest.TestCase):
+    """F38, N10: the base is the UPSTREAM remote's branch, fetched on demand, its age visible.
+
+    A bare `upstream.git` plays GitHub's upstream; the checkout is a clone of it (remote `origin`)
+    whose develop moves on after the clone, plus a bare `fork.git`. Every remote is a local path:
+    no network."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+        self.upstream = self.tmp / "upstream.git"
+        self.fork = self.tmp / "fork.git"
+        self.repo = self.tmp / "repo"
+        seed = self.tmp / "seed"
+        subprocess.run(["git", "init", "-q", "-b", "develop", str(seed)], check=True, env=git_env())
+        (seed / "a.txt").write_text("one\n")
+        git(seed, "add", "-A")
+        git(seed, "commit", "-qm", "base")
+        subprocess.run(["git", "clone", "-q", "--bare", str(seed), str(self.upstream)], check=True,
+                       env=git_env())
+        subprocess.run(["git", "init", "--bare", "-q", str(self.fork)], check=True, env=git_env())
+        subprocess.run(["git", "clone", "-q", str(self.upstream), str(self.repo)], check=True,
+                       env=git_env())
+        git(self.repo, "remote", "add", "fork", str(self.fork))
+        self.old_tip = git(self.repo, "rev-parse", "origin/develop")
+        # the upstream moves on after the clone: the local origin/develop is now behind it
+        (seed / "b.txt").write_text("two\n")
+        git(seed, "add", "-A")
+        git(seed, "commit", "-qm", "upstream moves")
+        git(seed, "push", "-q", str(self.upstream), "develop")
+        self.new_tip = git(seed, "rev-parse", "HEAD")
+        git(self.repo, "worktree", "add", "-q", "-b", "fix/9-wt",
+            str(self.repo / ".worktrees" / "fix-9-wt"))
+
+    def gitfacts(self, *args: str, expect: int = 0, **env) -> tuple[dict, str]:
+        # ORCH_DIR is always a temp dir here: the fetch lock lives under it (never the real locks/)
+        env.setdefault("ORCH_DIR", str(self.tmp / "orch-default"))
+        res = subprocess.run([sys.executable, str(GITFACTS), "--repo", str(self.repo), *args],
+                             capture_output=True, text=True, timeout=120,
+                             env=dict({k: v for k, v in os.environ.items()
+                                       if k not in ("UPSTREAM_REMOTE", "BASE_BRANCH", "WT_DIR")},
+                                      **env))
+        self.assertEqual(res.returncode, expect, res.stderr)
+        return json.loads(res.stdout), res.stderr
+
+    def test_fetch_records_fetched_at(self):
+        before, _ = self.gitfacts()
+        self.assertEqual(before["base"]["sha"], self.old_tip)  # only as fresh as the last fetch
+        self.assertFalse(before["base"]["fetched"])
+        facts, _ = self.gitfacts("--fetch")
+        self.assertEqual(facts["base"]["ref"], "origin/develop")
+        self.assertTrue(facts["base"]["fetched"])
+        self.assertEqual(facts["base"]["sha"], self.new_tip)
+        self.assertRegex(facts["base"]["fetched_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertRegex(facts["read_at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertEqual(facts["errors"], [])
+
+    def test_a_failed_fetch_is_6(self):
+        git(self.repo, "remote", "add", "gone", str(self.tmp / "missing.git"))
+        facts, err = self.gitfacts("--fetch", expect=6, UPSTREAM_REMOTE="gone")
+        self.assertFalse(facts["base"]["fetched"])
+        self.assertTrue(any("fetch" in e for e in facts["errors"]), facts["errors"])
+        self.assertIn("fetch", err)
+
+    def test_the_base_ref_follows_upstream_remote(self):
+        git(self.repo, "remote", "add", "upstream", str(self.upstream))
+        git(self.repo, "fetch", "-q", "upstream")
+        facts, _ = self.gitfacts(UPSTREAM_REMOTE="upstream")
+        self.assertEqual(facts["base"]["ref"], "upstream/develop")
+        self.assertEqual(facts["base"]["sha"], self.new_tip)
+        self.assertEqual(facts["errors"], [])
+
+    def test_the_fetch_holds_the_fetch_lock(self):
+        # Minor 22: adopt/gitfacts, gate and publish share one ref store: one fetch at a time
+        import fcntl
+        orch = self.tmp / "orch"
+        (orch / "locks").mkdir(parents=True)
+        with open(orch / "locks" / "git-fetch.lock", "a+") as held:
+            fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+            facts, err = self.gitfacts("--fetch", expect=6, ORCH_DIR=str(orch),
+                                       FETCH_TIMEOUT_S="1")
+            self.assertTrue(any("git-fetch.lock" in e for e in facts["errors"]), facts["errors"])
+            self.assertFalse(facts["base"]["fetched"])
+        facts, _ = self.gitfacts("--fetch", ORCH_DIR=str(orch))
+        self.assertTrue(facts["base"]["fetched"])
+
+    def test_a_git_call_that_times_out_is_6(self):
+        # OB-9: a hung `git ls-remote` (any git call, not only the fetch) is an error, exit 6
+        sys.path.insert(0, str(ROOT / "bin"))
+        import gitfacts
+        real = gitfacts.git
+
+        def hung(repo, *args, timeout=120):
+            if args[:1] == ("ls-remote",):
+                raise subprocess.TimeoutExpired(["git", *args], timeout)
+            return real(repo, *args, timeout=timeout)
+        out, err = io.StringIO(), io.StringIO()
+        with unittest.mock.patch.object(gitfacts, "git", hung), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gitfacts.main(["--repo", str(self.repo), "--compact"])
+        self.assertEqual(code, 6)
+        self.assertTrue(any("ls-remote" in e for e in json.loads(out.getvalue())["errors"]))
+
+    def test_adopt_runs_the_real_gitfacts_outside_the_lock(self):
+        # OB-13: adopt's own path - gitfacts.py --compact --fetch as a child, before the
+        # transaction (M15) - against synthetic remotes; a child's 6 propagates
+        orch = self.tmp / "orch-real"
+        (orch / "state").mkdir(parents=True)
+        (orch / "state" / "snapshot.json").write_text(json.dumps(
+            {"schema": 1, "fetched_at": "2026-12-01T18:00:00Z", "issues": [], "prs": []}))
+        (orch / "deps.json").write_text("{}")
+        env = dict(os.environ, ORCH_DIR=str(orch), WOODWORK_REPO=str(self.repo),
+                   WT_DIR=str(self.repo / ".worktrees"), UPSTREAM_REMOTE="origin",
+                   FORK_REMOTE="fork", BASE_BRANCH="develop", ORCH_LOCK_GUARD="1")
+        res = subprocess.run([sys.executable, str(ADOPT)], capture_output=True, text=True,
+                             env=env, timeout=300)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        mark = json.loads((orch / "state" / "marks.json").read_text())["adopt"]
+        self.assertTrue(mark["snapshot"].startswith("fetched:2026-12-01T18:00:00Z+"), mark)
+        broken = subprocess.run([sys.executable, str(ADOPT)], capture_output=True, text=True,
+                                env=dict(env, UPSTREAM_REMOTE="nowhere"), timeout=300)
+        self.assertEqual(broken.returncode, 6, "the fetch failed: the child's 6 propagates")
+
+    def test_a_detached_worktree_has_no_branch(self):
+        head = git(self.repo, "rev-parse", "HEAD")
+        git(self.repo, "worktree", "add", "-q", "--detach",
+            str(self.repo / ".worktrees" / "detached"), head)
+        facts, _ = self.gitfacts()
+        detached = next(w for w in facts["worktrees"] if w["path"].endswith("detached"))
+        self.assertIsNone(detached["branch"])
+        self.assertTrue(detached["detached"])
+        self.assertFalse(detached["dirty"])
+
+    def test_a_worktree_carries_its_tree(self):
+        facts, _ = self.gitfacts()
+        (wt,) = facts["worktrees"]
+        self.assertEqual(wt["branch"], "fix/9-wt")
+        self.assertEqual(wt["tree"], git(Path(wt["path"]), "rev-parse", "HEAD^{tree}"))
 
 
 if __name__ == "__main__":

@@ -221,7 +221,7 @@ class TestTheArtifact(Case):
                    "closing_issues", "body", "body_sha256", "body_truncated"}
         comment_keys = {"id", "author", "created_at", "body", "body_sha256", "url",
                         "body_truncated"}
-        inline_keys = comment_keys | {"path", "line", "original_line"}
+        inline_keys = comment_keys | {"path", "line", "original_line", "in_reply_to_id"}
         review_keys = {"id", "author", "submitted_at", "state", "body", "body_sha256", "url",
                        "body_truncated"}
         for entry in snap["issues"]:
@@ -238,6 +238,25 @@ class TestTheArtifact(Case):
         for entries in snap["pr_reviews"].values():
             for entry in entries:
                 self.assertLessEqual(set(entry), review_keys)
+
+
+class Comments(Case):
+    """F45 / contract C20: an inline comment names the thread it answers (docs/loop-v2.md §1.3)."""
+
+    def test_in_reply_to_id_is_kept(self):
+        self.build()
+        snap = self.snapshot()
+        raw = {c["id"]: c for c in self.read(RAW, "pulls/368/comments.json")}
+        kept = {c["id"]: c for c in snap["pr_comments"]["368"]}
+        # our reply to CodeRabbit's finding 4756056532 on PR #368, as GitHub's REST reply says
+        self.assertEqual(raw[4757953085]["in_reply_to_id"], 4756056532)
+        self.assertEqual(kept[4757953085]["in_reply_to_id"], 4756056532)
+        # a thread's first comment carries the field too, as null: "no thread above it" is a fact
+        self.assertIn("in_reply_to_id", kept[4756056532])
+        self.assertIsNone(kept[4756056532]["in_reply_to_id"])
+        for comments in snap["pr_comments"].values():
+            for entry in comments:
+                self.assertIn("in_reply_to_id", entry)
 
 
 class TestClosesParsing(unittest.TestCase):

@@ -407,6 +407,9 @@ def collect(backend) -> tuple[dict, dict]:
              "path": c.get("path"), "line": c.get("line"),
              # an outdated finding has `line: null` and keeps where it was: bin/triage.py reads it
              "original_line": c.get("original_line"), "url": c.get("html_url"),
+             # the thread this comment answers (null for a thread's first comment): triage tells
+             # a reply in a finding's own thread from any later comment (F45, contract C20)
+             "in_reply_to_id": c.get("in_reply_to_id"),
              **keep_body(c.get("body"))}
             for c in backend.pr_comments(int(n))
         ]

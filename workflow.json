@@ -1,436 +1,356 @@
 {
-  "version": 1,
+  "version": 2,
   "name": "woodwork-orch",
-  "description": "The life of an issue or a pull request in the Woodwork orchestrator: from the sweep to the merge. Declared here, not remembered in whoever is on duty.",
-  "why_json": "The other orchestrator declares its graph in YAML and reads it with a parser it does not own. Here the graph is JSON: stdlib only, diffable, and the validator cannot disagree with the reader about what a line means.",
-  "senales": [
-    "behind_develop",
-    "blocked_on_a_human",
-    "branch_pushed",
-    "claim_ours",
-    "e2e_gate_enabled",
-    "e2e_green",
-    "gate_green",
-    "gate_red",
-    "gate_unknown",
-    "issue_briefed",
-    "issues_free",
-    "paused",
-    "pr_merged",
-    "pr_open_ours",
-    "question_answered",
-    "review_green",
-    "review_red",
-    "slot_idle",
-    "slot_working",
-    "snapshot_fresh_or_forced",
-    "snapshot_stale",
-    "state_stale",
-    "tasks_new",
-    "tree_matches_review",
-    "triage_stale"
-  ],
-  "estado": {
-    "state_json": "state.json",
-    "snapshot": "state/snapshot.json",
-    "queue": "state/queue.json",
-    "paused_marker": "locks/loop-paused"
+  "description": "The life of a work item of the Woodwork orchestrator, from the claim or the adoption of an open pull request to its merge: global observers keep the state current, and each item moves along its edges, one step at a time, decided from the state on disk (docs/loop-v2.md §4, §5).",
+  "carriles": {
+    "observe": {"script": "bin/watch.sh", "cron": "woodwork-watch", "doc": "snapshot, adopt, triage, select; the runner reaps"},
+    "work": {"script": "bin/pipeline.sh", "cron": "woodwork-pipeline", "doc": "item nodes, claim; the runner reaps and consumes results"},
+    "heavy": {"script": "bin/gate_e2e_queue.sh", "cron": "woodwork-gate-e2e", "doc": "gate-e2e, one at a time, FIFO by node_since"}
   },
-  "nodos": [
-    {
-      "id": "snapshot",
-      "titulo": "One read of GitHub, reused by every node",
-      "kind": "script",
-      "script": "bin/snapshot.py",
-      "reads": [
-        "GitHub: issues, PRs, files, comments, reviews, checks"
-      ],
-      "writes": [
-        "state/snapshot.json"
-      ],
-      "precondiciones": [
-        "snapshot_stale"
-      ],
-      "si_falla": "retry",
-      "cron_job": null,
-      "implemented": true
-    },
-    {
-      "id": "adopt",
-      "titulo": "Reconcile what already exists: worktrees, branches, PRs, issues",
-      "kind": "script",
-      "script": "bin/adopt.py",
-      "reads": [
-        "state/snapshot.json",
-        "git worktree list",
-        "git ls-remote fork",
-        "deps.json"
-      ],
-      "writes": [
-        "state/issues.json",
-        "state/prs.json",
-        "state/slots/*.json"
-      ],
-      "precondiciones": [
-        "state_stale"
-      ],
-      "si_falla": "escalate",
-      "cron_job": null,
-      "implemented": true
-    },
-    {
-      "id": "triage",
-      "titulo": "CodeRabbit's three sources and the maintainer's comments become tasks",
-      "kind": "script",
-      "script": "bin/triage.py",
-      "reads": [
-        "state/snapshot.json",
-        "state/prs.json"
-      ],
-      "writes": [
-        "state/queue.json"
-      ],
-      "precondiciones": [
-        "triage_stale"
-      ],
-      "si_falla": "retry",
-      "cron_job": "woodwork-watch",
-      "implemented": true
-    },
-    {
-      "id": "select",
-      "titulo": "The next thing worth an agent: a free issue, or an open PR that needs work",
-      "kind": "script",
-      "script": "bin/select.py",
-      "reads": [
-        "state/issues.json",
-        "state/prs.json",
-        "state/queue.json",
-        "deps.json"
-      ],
-      "writes": [
-        "state/selection.json"
-      ],
-      "precondiciones": [
-        "slot_idle"
-      ],
-      "si_falla": "wait",
-      "cron_job": null,
-      "implemented": true
-    },
-    {
-      "id": "claim",
-      "titulo": "Claim: a draft PR (visible, survives the machine) or a branch",
-      "kind": "script",
-      "script": "bin/claim.py",
-      "reads": [
-        "state/selection.json",
-        "state/snapshot.json"
-      ],
-      "writes": [
-        "state/prs.json",
-        "state/issues.json"
-      ],
-      "precondiciones": [
-        "issues_free"
-      ],
-      "si_falla": "discard",
-      "cron_job": null,
-      "implemented": false
-    },
-    {
-      "id": "brief",
-      "titulo": "The brief the agent reads: issue body verbatim, area doc, the commands that verify",
-      "kind": "agent",
-      "script": null,
-      "reads": [
-        "the issue body, verbatim",
-        "docs/dev/<area>.md of the product",
-        "docs/contracts.md"
-      ],
-      "writes": [
-        "briefs/<task>.md"
-      ],
-      "precondiciones": [
-        "claim_ours"
-      ],
-      "si_falla": "escalate",
-      "cron_job": null,
-      "implemented": false
-    },
-    {
-      "id": "implement",
-      "titulo": "TDD: the failing test first, then the smallest fix, one commit, pushed to the fork",
-      "kind": "agent",
-      "script": null,
-      "reads": [
-        "briefs/<task>.md"
-      ],
-      "writes": [
-        "the branch in the fork"
-      ],
-      "precondiciones": [
-        "issue_briefed",
-        "slot_working"
-      ],
-      "si_falla": "retry",
-      "reintentos_max": 2,
-      "si_falla_tras_reintentos": "escalate",
-      "cron_job": null,
-      "implemented": false
-    },
-    {
-      "id": "review",
-      "titulo": "A second agent: the spec verdict and the quality verdict, findings by severity",
-      "kind": "agent",
-      "script": null,
-      "reads": [
-        "the diff",
-        "briefs/<task>.md",
-        "reports/<task>-report.md",
-        "docs/dev/<area>.md"
-      ],
-      "writes": [
-        "reports/<task>-review.md"
-      ],
-      "precondiciones": [
-        "branch_pushed"
-      ],
-      "si_falla": "escalate",
-      "cron_job": null,
-      "implemented": false
-    },
-    {
-      "id": "gate",
-      "titulo": "Fast gate: fmt, clippy -D warnings, unit tests, packed manifest, examples diff, docs anchors",
-      "kind": "script",
-      "script": "bin/gate.py",
-      "reads": [
-        "the worktree",
-        "origin/develop"
-      ],
-      "writes": [
-        "gates/<slot>/fast.json"
-      ],
-      "precondiciones": [
-        "review_green"
-      ],
-      "si_falla": "retry",
-      "cron_job": null,
-      "implemented": true
-    },
-    {
-      "id": "gate-e2e",
-      "titulo": "The full suite, one at a time: build.py with the real CLI",
-      "kind": "script",
-      "script": "bin/gate_e2e.py",
-      "reads": [
-        "the worktree",
-        "the fast gate verdict"
-      ],
-      "writes": [
-        "gates/<slot>/e2e.json"
-      ],
-      "precondiciones": [
-        "gate_green",
-        "e2e_gate_enabled"
-      ],
-      "si_falla": "retry",
-      "compilacion_pesada": true,
-      "cron_job": "woodwork-gate-e2e",
-      "implemented": false
-    },
-    {
-      "id": "rebase",
-      "titulo": "develop moved: rebase or merge, and prove the tree still is what was reviewed",
-      "kind": "script",
-      "script": "bin/rebase.py",
-      "reads": [
-        "git merge-base",
-        "origin/develop"
-      ],
-      "writes": [
-        "the branch in the fork"
-      ],
-      "precondiciones": [
-        "behind_develop"
-      ],
-      "si_falla": "escalate",
-      "cron_job": null,
-      "implemented": false
-    },
-    {
-      "id": "publish",
-      "titulo": "Squash to one commit, verify the tree, open the PR with a body that passes pr-checks",
-      "kind": "script",
-      "script": "bin/publish.py",
-      "reads": [
-        "the worktree",
-        "state/prs.json",
-        "git ls-remote fork"
-      ],
-      "writes": [
-        "the pull request",
-        "state/prs.json"
-      ],
-      "precondiciones": [
-        "gate_green",
-        "e2e_green",
-        "tree_matches_review"
-      ],
-      "si_falla": "escalate",
-      "cron_job": null,
-      "implemented": true
-    },
-    {
-      "id": "ask",
-      "titulo": "A decision the agent cannot take: comment in the thread, park, resume on the answer",
-      "kind": "agent",
-      "script": null,
-      "reads": [
-        "the open question",
-        "the thread"
-      ],
-      "writes": [
-        "state/answers.json",
-        "a comment on the PR"
-      ],
-      "precondiciones": [
-        "blocked_on_a_human"
-      ],
-      "si_falla": "wait",
-      "cron_job": null,
-      "implemented": false
-    },
-    {
-      "id": "close",
-      "titulo": "Merged or abandoned: free the worktree and the target dir, release the lock, write the ledger",
-      "kind": "script",
-      "script": "bin/close_slot.py",
-      "reads": [
-        "state/prs.json",
-        "state/slots/*.json"
-      ],
-      "writes": [
-        "locks",
-        "state/slots/*.json",
-        "history.jsonl"
-      ],
-      "precondiciones": [
-        "pr_merged"
-      ],
-      "si_falla": "retry",
-      "cron_job": "woodwork-wave",
-      "implemented": false
-    }
+  "escritores": {
+    "runner": {"escribe": [
+      "state/work/<key>.json:{node,visit,node_since,rondas,next,stall_visit,stall_from,fork_expect,results,round.outcomes,round.fix_head,round.fix_tree,verdicts.review,running,manual,parked,last_error,head,head_tree,dirty,on_branch,measured_at,fix_in_worktree}",
+      "state/attempts.json:*", "state/backoff.json:*", "state/policy.json:*", "state/queue.json:*",
+      "state/answers.json:*", "state/slots/<n>.json:*", "state/results/<lease>.json:consumed_at"]},
+    "humano": {"escribe": [
+      "locks/loop-paused:{exists,mode}", "deps.json:*", "state/policy.json:*",
+      "state/answers.json:{answer,answer_at}", "state/results/<lease>.json:*", "state/work/<key>.json:*",
+      "state/queue.json:{status,note,taken_by,taken_at}", "state/selection.json:{consumed_at,consumed_by,consumed_note}",
+      "state/attempts.json:*", "state/backoff.json:*", "reports/work/<key>/pr-body.md:exists",
+      "state/work/<key>.json:{rounds_base,parked,closed,rondas,stall_visit,stall_from,node,visit,node_since,issue_bodies,fork_expect,fork_head,fork_head_at,fix_in_worktree,round.fix_head,round.fix_tree}"]}
+  },
+  "defaults": {
+    "kind": "script", "script": null, "prompt": null, "args": [], "ambito": "item", "carril": "work",
+    "efecto": "local", "precondiciones": [], "recursos": {"slot": false, "heavy": false, "github": false},
+    "requiere": [], "timeout_s": 600, "si_falla": "retry", "reintentos_max": 2,
+    "si_falla_tras_reintentos": "escalate", "si_6": {"backoff": "node", "escalar_tras": 8},
+    "max_rondas": null, "inicia_ronda": false, "modo": "auto", "manual": null, "implemented": true,
+    "entrada": false, "terminal": false, "lee": [], "escribe": []
+  },
+  "senales": [
+    {"id": "snapshot_present", "ambito": "global", "lee": ["state/snapshot.json:fetched_at"],
+     "escrito_por": ["snapshot"], "niega": null,
+     "doc": "the snapshot parses and its fetched_at parses"},
+    {"id": "snapshot_fresh", "ambito": "global", "lee": ["state/snapshot.json:fetched_at", "state/policy.json:SNAPSHOT_MAX_AGE_MIN"],
+     "escrito_por": ["snapshot", "runner"], "niega": null,
+     "doc": "present and 0 <= now - fetched_at < 60*SNAPSHOT_MAX_AGE_MIN - 60 (M2: the previous tick's read is always stale, one read per tick)"},
+    {"id": "snapshot_recent", "ambito": "global", "lee": ["state/snapshot.json:fetched_at", "state/policy.json:TRIAGE_MAX_AGE_MIN"],
+     "escrito_por": ["snapshot", "runner"], "niega": null,
+     "doc": "present and now - fetched_at <= 60*TRIAGE_MAX_AGE_MIN: triage's precondition (Minor 24)"},
+    {"id": "legacy_slots", "ambito": "global", "lee": ["state/slots/<n>.json:schema"],
+     "escrito_por": ["adopt", "humano"], "niega": null,
+     "doc": "a slot file whose schema is not 2 exists: a v1 slot, migrated by adopt (§1.7); an unreadable slot file is unknown, never True: it may be a torn v2 lease (M-10)"},
+    {"id": "adopt_current", "ambito": "global", "lee": ["state/marks.json:adopt", "state/slots/<n>.json:schema"],
+     "escrito_por": ["adopt"], "niega": null,
+     "doc": "every input adopt consumes (state.WATERMARKS.adopt) is at the version marks.adopt recorded, and no v1 slot is left (no mark: False). Equality, never clock order (F11)"},
+    {"id": "triage_current", "ambito": "global", "lee": ["state/marks.json:triage"],
+     "escrito_por": ["triage"], "niega": null,
+     "doc": "the snapshot is at the version marks.triage recorded (F12); legacy_before is not a watermark source"},
+    {"id": "selection_current", "ambito": "global", "lee": ["state/selection.json:{inputs,consumed_at}"],
+     "escrito_por": ["select", "humano"], "niega": null,
+     "doc": "a selection exists, its inputs equal state.inputs(select) now, and nobody consumed it (F13)"},
+    {"id": "selection_picks_issue", "ambito": "global", "lee": ["state/selection.json:pick"],
+     "escrito_por": ["select"], "niega": null,
+     "doc": "selection_current and its pick is a NEW issue"},
+    {"id": "claim_done", "ambito": "global", "lee": ["state/selection.json:consumed_at"],
+     "escrito_por": ["select", "humano"], "niega": null,
+     "doc": "the selection was consumed (work.py claim)"},
+    {"id": "item_gone", "ambito": "item", "lee": ["state/work/<key>.json:{pr,issue,pr_known_since,created_at,gone}", "state/snapshot.json:{prs,issues,fetched_at}"],
+     "escrito_por": ["adopt", "close", "snapshot"], "niega": null,
+     "doc": "its PR (else its issue) left the snapshot's open list in a snapshot newer than the item knew it, and close did not find it open after that snapshot; no snapshot, or one whose prs/issues is not a list: unknown (F19, F51, m-5)"},
+    {"id": "item_closed", "ambito": "item", "lee": ["state/work/<key>.json:closed"],
+     "escrito_por": ["close", "humano"], "niega": null,
+     "doc": "the item is closed (merged, abandoned, issue-closed)"},
+    {"id": "worktree_present", "ambito": "item", "lee": ["state/work/<key>.json:{worktree,head,on_branch}"],
+     "escrito_por": ["adopt", "runner"], "niega": null,
+     "doc": "a worktree is recorded, its head was measured, and HEAD is the item's branch (M11)"},
+    {"id": "tree_clean", "ambito": "item", "lee": ["state/work/<key>.json:dirty"],
+     "escrito_por": ["adopt", "runner"], "niega": null,
+     "doc": "the measured worktree is clean (rules.DIRTY_ARGV printed nothing, M13); never measured: unknown"},
+    {"id": "head_in_sync", "ambito": "item", "lee": ["state/work/<key>.json:{head,fork_head}"],
+     "escrito_por": ["adopt", "runner", "publish", "publish-update"], "niega": null,
+     "doc": "the local head is the fork's head; either unknown: unknown"},
+    {"id": "pr_open", "ambito": "item", "lee": ["state/work/<key>.json:{pr,gone}", "state/snapshot.json:{prs,fetched_at}"],
+     "escrito_por": ["adopt", "snapshot", "close"], "niega": null,
+     "doc": "the item's PR is in the snapshot's open list (no PR: False; no snapshot, or prs not a list: unknown); True when close read it open after that snapshot (M-3)"},
+    {"id": "pr_published", "ambito": "item", "lee": ["state/work/<key>.json:{pr,published}", "state/snapshot.json:{prs,fetched_at}"],
+     "escrito_por": ["adopt", "snapshot", "publish"], "niega": null,
+     "doc": "the maintainer sees the PR: open and not a draft, or our first publication recorded after the snapshot"},
+    {"id": "pr_conflicts", "ambito": "item", "lee": ["state/snapshot.json:prs", "state/work/<key>.json:{pr,fork_head}"],
+     "escrito_por": ["snapshot", "adopt", "publish-update"], "niega": null,
+     "doc": "GitHub cannot merge the head we pushed (mergeable false); no PR: False (B4); a snapshot of another head, or mergeable null: unknown"},
+    {"id": "draft_idle", "ambito": "item", "lee": ["state/snapshot.json:prs", "state/answers.json:*", "state/policy.json:CLAIM_IDLE_DAYS"],
+     "escrito_por": ["snapshot", "humano", "runner"], "niega": null,
+     "doc": "our draft PR has not moved for CLAIM_IDLE_DAYS (contracts §8) and no answered draft-idle question acknowledges this updated_at"},
+    {"id": "issue_body_changed", "ambito": "item", "lee": ["state/work/<key>.json:issue_bodies", "state/snapshot.json:issues"],
+     "escrito_por": ["adopt", "brief", "humano", "snapshot"], "niega": null,
+     "doc": "an open issue of the item has a body whose sha256 differs from the one the item recorded (F41)"},
+    {"id": "pr_body_present", "ambito": "item", "lee": ["reports/work/<key>/pr-body.md:exists"],
+     "escrito_por": ["implement", "humano"], "niega": null,
+     "doc": "reports/work/<key>/pr-body.md exists and is not empty"},
+    {"id": "tasks_ready", "ambito": "item", "lee": ["state/queue.json:*"],
+     "escrito_por": ["triage", "take", "done", "close", "humano"], "niega": null,
+     "doc": "rules.tasks_ready_for(item, queue) is not empty: new CodeRabbit tasks of the item that are not legacy (Q2, B6)"},
+    {"id": "round_capacity", "ambito": "global", "lee": ["state/slots/<n>.json:{state,schema}", "state/queue.json:*", "state/policy.json:{SLOTS,MANUAL_SLOTS,MODEL_FIX,MODEL_IMPLEMENT,PROVIDER_MANUAL_AFTER}", "state/backoff.json:*"],
+     "escrito_por": ["fix", "implement", "review", "runner", "humano"], "niega": null,
+     "doc": "the capacity the round's fix will need: fix automatic, a lease can be acquired (no v1 slot in 1..SLOTS); fix manual, open manual tasks of agent nodes < MANUAL_SLOTS (M3)"},
+    {"id": "round_open", "ambito": "item", "lee": ["state/work/<key>.json:round"],
+     "escrito_por": ["take", "done"], "niega": null,
+     "doc": "a fix round is open (closed_at null)"},
+    {"id": "round_closed", "ambito": "item", "lee": ["state/work/<key>.json:round.closed_at"],
+     "escrito_por": ["done"], "niega": null,
+     "doc": "the last fix round is closed"},
+    {"id": "brief_current", "ambito": "item", "lee": ["state/work/<key>.json:{brief,round,verdicts.fast,verdicts.e2e,verdicts.review}", "state/queue.json:*", "state/snapshot.json:issues", "state/answers.json:*"],
+     "escrito_por": ["brief", "take", "gate", "gate-e2e", "runner", "triage", "humano", "snapshot"], "niega": null,
+     "doc": "W:brief.inputs == rules.brief_inputs(item, queue, snapshot, answers) and the brief file exists (C11); an issue brief without a snapshot: unknown"},
+    {"id": "brief_stale", "ambito": "item", "lee": [],
+     "escrito_por": ["brief"], "niega": "brief_current",
+     "doc": "NOT3(brief_current): a body, a red verdict or an answer changed since the brief"},
+    {"id": "fix_result", "ambito": "item", "lee": ["state/work/<key>.json:{results,visit}"],
+     "escrito_por": ["runner"], "niega": null,
+     "doc": "pending: results.fix of visit+1 with a terminal status (fix's hecho_si)"},
+    {"id": "fix_done", "ambito": "item", "lee": ["state/work/<key>.json:{results,visit,round,head}"],
+     "escrito_por": ["runner", "take"], "niega": null,
+     "doc": "current: results.fix of this visit is DONE_OK and the head moved past round.from_head"},
+    {"id": "round_all_dismissed", "ambito": "item", "lee": ["state/work/<key>.json:{results,visit,round,head}"],
+     "escrito_por": ["runner", "take"], "niega": null,
+     "doc": "current: results.fix of this visit is DONE_OK, the head did not move, and every round task is dismissed"},
+    {"id": "agent_blocked", "ambito": "item", "lee": ["state/work/<key>.json:{results,node,visit}"],
+     "escrito_por": ["runner"], "niega": null,
+     "doc": "current: the agent node the item is at answered BLOCKED or NEEDS_CONTEXT (F52)"},
+    {"id": "implement_result", "ambito": "item", "lee": ["state/work/<key>.json:{results,visit}"],
+     "escrito_por": ["runner"], "niega": null,
+     "doc": "pending: results.implement of visit+1 with a terminal status"},
+    {"id": "implement_done", "ambito": "item", "lee": ["state/work/<key>.json:{results,visit}"],
+     "escrito_por": ["runner"], "niega": null,
+     "doc": "current: results.implement of this visit is DONE_OK with progress"},
+    {"id": "review_finished", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.review,results,head_tree,visit}"],
+     "escrito_por": ["runner"], "niega": null,
+     "doc": "a green or red review verdict for the current tree, or a BLOCKED/NEEDS_CONTEXT review result of visit+1 (Minor 3)"},
+    {"id": "review_green", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.review,head_tree}"],
+     "escrito_por": ["runner"], "niega": null,
+     "doc": "the review verdict of the current tree is green"},
+    {"id": "review_red", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.review,head_tree}"],
+     "escrito_por": ["runner"], "niega": null,
+     "doc": "the review verdict of the current tree is red"},
+    {"id": "rebase_result", "ambito": "item", "lee": ["state/work/<key>.json:{results,visit}"],
+     "escrito_por": ["runner"], "niega": null,
+     "doc": "pending: results.rebase of visit+1 is DONE_OK"},
+    {"id": "ask_result", "ambito": "item", "lee": ["state/answers.json:answer", "state/work/<key>.json:visit"],
+     "escrito_por": ["humano"], "niega": null,
+     "doc": "pending (M5): answers[rules.ask_id(key, visit+1)].answer is set: ask's hecho_si"},
+    {"id": "question_answered", "ambito": "item", "lee": ["state/answers.json:answer", "state/work/<key>.json:visit"],
+     "escrito_por": ["humano"], "niega": null,
+     "doc": "current (M5): answers[rules.ask_id(key, visit)].answer is set: E35-E37"},
+    {"id": "fast_current", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.fast,head_tree}"],
+     "escrito_por": ["gate", "adopt", "runner", "publish", "publish-update"], "niega": null,
+     "doc": "a green or red fast verdict for the current tree (an unknown verdict is no verdict)"},
+    {"id": "fast_stale", "ambito": "item", "lee": [],
+     "escrito_por": ["gate"], "niega": "fast_current",
+     "doc": "NOT3(fast_current): the tree moved under the gate (M1, E20b)"},
+    {"id": "fast_green", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.fast,head_tree}"],
+     "escrito_por": ["gate", "runner"], "niega": null,
+     "doc": "fast_current and green"},
+    {"id": "fast_red", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.fast,head_tree}"],
+     "escrito_por": ["gate", "runner"], "niega": null,
+     "doc": "fast_current and red"},
+    {"id": "behind_base", "ambito": "item", "lee": ["state/work/<key>.json:verdicts.fast"],
+     "escrito_por": ["gate"], "niega": null,
+     "doc": "the current fast verdict measured the branch behind the fetched base (behind > 0); not current: unknown"},
+    {"id": "rebase_required", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.fast,pr,published,fork_head}", "state/snapshot.json:prs"],
+     "escrito_por": ["gate", "adopt", "snapshot", "publish"], "niega": null,
+     "doc": "AND3(behind_base, OR3(NOT3(pr_published), pr_conflicts)) (B4): a branch that contains the base tip never needs a rebase"},
+    {"id": "e2e_required", "ambito": "item", "lee": ["state/policy.json:{E2E_GATE,E2E_GEOMETRY_PATHS}", "state/work/<key>.json:{verdicts.fast,head_tree}"],
+     "escrito_por": ["runner", "gate", "humano"], "niega": null,
+     "doc": "rules.e2e_required(E2E_GATE, the current fast verdict's files, visible=True): both publication nodes make the push visible (Q1); an unknown policy is unknown (F43)"},
+    {"id": "e2e_current", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.e2e,head_tree}"],
+     "escrito_por": ["gate-e2e", "adopt", "runner", "publish", "publish-update"], "niega": null,
+     "doc": "a green or red e2e verdict for the current tree"},
+    {"id": "e2e_green", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.e2e,head_tree}"],
+     "escrito_por": ["gate-e2e", "runner"], "niega": null,
+     "doc": "e2e_current and green"},
+    {"id": "e2e_red", "ambito": "item", "lee": ["state/work/<key>.json:{verdicts.e2e,head_tree}"],
+     "escrito_por": ["gate-e2e", "runner"], "niega": null,
+     "doc": "e2e_current and red"},
+    {"id": "e2e_ok", "ambito": "item", "lee": ["state/policy.json:{E2E_GATE,E2E_GEOMETRY_PATHS}", "state/work/<key>.json:{verdicts.fast,verdicts.e2e,head_tree}"],
+     "escrito_por": ["gate", "gate-e2e", "runner", "humano"], "niega": null,
+     "doc": "e2e not required, or e2e_green; unknown when the requirement is unknown"},
+    {"id": "published_current", "ambito": "item", "lee": ["state/work/<key>.json:{published,head_tree,fork_head,round}"],
+     "escrito_por": ["publish", "publish-update", "adopt", "runner", "take", "done"], "niega": null,
+     "doc": "the publication recorded is the current tree and the fork's head, and while a round is open rules.published_for_round: made at or after round.taken_at (M-1)"},
+    {"id": "replied", "ambito": "item", "lee": ["state/work/<key>.json:{round.outcomes,round.replies}"],
+     "escrito_por": ["reply", "runner"], "niega": null,
+     "doc": "round_open and every round task with an outcome has its reply recorded"},
+    {"id": "fork_expect_known", "ambito": "item", "lee": ["state/work/<key>.json:fork_expect"],
+     "escrito_por": ["adopt", "runner", "publish", "publish-update", "humano"], "niega": null,
+     "doc": "W:fork_expect is set, the only source of {fork_expect} (B3, M-2). A precondition (HUMAN_ONLY) of both publications - publish-update (B3) and publish --first, so a first publication after an implement push names the head the loop vouched for (PG-1) - and of rebase and take, before fork_unmoved: a fork nobody vouched for (adopt saw someone else's push) escalates, naming work.py vouch, instead of waiting at waiting forever (QA-I-06, B7)"},
+    {"id": "fork_unmoved", "ambito": "item", "lee": ["state/work/<key>.json:{fork_head,fork_expect}"],
+     "escrito_por": ["adopt", "publish", "publish-update", "humano"], "niega": null,
+     "doc": "both set: the fork is where the loop last vouched it to be (fork_head == fork_expect); else unknown. A precondition of rebase and take (HUMAN_ONLY): a fork moved by someone else escalates and is never vouched for automatically (C-1)"},
+    {"id": "fix_in_worktree", "ambito": "item", "lee": ["state/work/<key>.json:{fix_in_worktree,round.fix_head,round.outcomes,round.closed_at,round.from_tree,head_tree}"],
+     "escrito_por": ["runner", "humano", "take", "done"], "niega": null,
+     "doc": "while a task of the open round is fixed: the accepted fix (round.fix_head) is in the worktree - W:fix_in_worktree, which work.measure measures as: fix_head is an ancestor of HEAD, or HEAD's tree is round.fix_tree (an accepted rebase inside the round moves both) (None: not measured). With no fixed task it does not apply (True); a fix accepted before round.fix_head was recorded is checked by its tree only (False when the worktree is back at round.from_tree). A precondition (HUMAN_ONLY) of publish-update and of rebase: a reset that dropped the fix, to the round's starting tree or to any other, never converges into a publication without it (I8) or a reply citing it, and no recorded rebase moves round.fix_head onto a head without it (M-1, NR-4, option B; driver seed 20)"}
   ],
-  "flujo": {
-    "orden": [
-      "snapshot",
-      "adopt",
-      "triage",
-      "select",
-      "claim",
-      "brief",
-      "implement",
-      "review",
-      "gate",
-      "gate-e2e",
-      "rebase",
-      "publish",
-      "ask",
-      "close"
-    ],
-    "aristas": [
-      {
-        "de": "snapshot",
-        "a": "adopt",
-        "si": "snapshot_fresh_or_forced"
-      },
-      {
-        "de": "adopt",
-        "a": "triage",
-        "si": "snapshot_fresh_or_forced"
-      },
-      {
-        "de": "triage",
-        "a": "select"
-      },
-      {
-        "de": "select",
-        "a": "claim",
-        "si": "issues_free"
-      },
-      {
-        "de": "claim",
-        "a": "brief",
-        "si": "claim_ours"
-      },
-      {
-        "de": "brief",
-        "a": "implement",
-        "si": "issue_briefed"
-      },
-      {
-        "de": "implement",
-        "a": "review",
-        "si": "branch_pushed"
-      },
-      {
-        "de": "implement",
-        "a": "ask",
-        "si": "blocked_on_a_human"
-      },
-      {
-        "de": "ask",
-        "a": "implement",
-        "si": "question_answered"
-      },
-      {
-        "de": "review",
-        "a": "implement",
-        "si": "review_red"
-      },
-      {
-        "de": "review",
-        "a": "gate",
-        "si": "review_green"
-      },
-      {
-        "de": "gate",
-        "a": "implement",
-        "si": "gate_red"
-      },
-      {
-        "de": "gate",
-        "a": "gate-e2e",
-        "si": "gate_green"
-      },
-      {
-        "de": "gate-e2e",
-        "a": "publish",
-        "si": "e2e_green"
-      },
-      {
-        "de": "publish",
-        "a": "rebase",
-        "si": "behind_develop"
-      },
-      {
-        "de": "publish",
-        "a": "triage",
-        "si": "pr_open_ours"
-      },
-      {
-        "de": "triage",
-        "a": "close",
-        "si": "pr_merged"
-      },
-      {
-        "de": "close",
-        "a": "select",
-        "si": "slot_idle"
-      }
-    ]
-  }
+  "nodos": [
+    {"id": "snapshot", "titulo": "One read of GitHub, reused by every node", "ambito": "global", "carril": "observe",
+     "efecto": "observa", "script": "bin/snapshot.py", "args": ["--refresh"], "hecho_si": ["snapshot_fresh"],
+     "recursos": {"github": true}, "timeout_s": 900, "reintentos_max": 3, "si_6": {"backoff": "github", "escalar_tras": 12},
+     "escribe": ["state/snapshot.json:*"]},
+    {"id": "adopt", "titulo": "Reconcile worktrees, branches, PRs and issues; create and refresh work items; migrate v1 slots",
+     "ambito": "global", "carril": "observe", "efecto": "observa", "script": "bin/adopt.py",
+     "precondiciones": ["snapshot_present"], "hecho_si": ["adopt_current"], "recursos": {"github": true}, "timeout_s": 900,
+     "escribe": ["state/issues.json:*", "state/prs.json:*", "state/marks.json:adopt", "state/slots/<n>.json:*",
+                 "state/archive/slots-v1/<n>.json:*",
+                 "state/work/<key>.json:{schema,key,kind,branch,issue,created_at,created_by,pr,pr_known_since,issues,title,worktree,issue_bodies,fork_head,fork_head_at,fork_expect,head,head_tree,dirty,on_branch,measured_at,node,visit,node_since,parked,closed,legacy_slot}"]},
+    {"id": "triage", "titulo": "CodeRabbit's three sources and the maintainer's comments become queued tasks",
+     "ambito": "global", "carril": "observe", "efecto": "observa", "script": "bin/triage.py",
+     "precondiciones": ["snapshot_recent"], "hecho_si": ["triage_current"], "timeout_s": 300,
+     "escribe": ["state/queue.json:*", "state/marks.json:triage"]},
+    {"id": "select", "titulo": "Whether a NEW issue may start, and which one", "ambito": "global", "carril": "observe",
+     "efecto": "observa", "script": "bin/select.py", "args": ["--write"], "precondiciones": ["adopt_current"],
+     "hecho_si": ["selection_current"], "timeout_s": 120,
+     "escribe": ["state/selection.json:{schema,at,inputs,pick,open_ours,room,consumed_at,consumed_by,consumed_note}"]},
+    {"id": "claim", "titulo": "Claim the selected issue: a draft PR (CLAIM_MODE=draft-pr) or a branch (manual in v2, D3)",
+     "ambito": "global", "carril": "work", "efecto": "publica", "modo": "manual",
+     "precondiciones": ["selection_picks_issue"], "hecho_si": ["claim_done"], "recursos": {"github": true},
+     "manual": "Claim issue #{issue}, in this order (M14): 1. python3 bin/work.py claim --check --issue {issue} (the fresh read of F56, before anything is visible); 2. create fix/{issue}-<slug> and its worktree; 3. with CLAIM_MODE=draft-pr open the draft PR whose body says 'Closes #{issue}'; 4. python3 bin/work.py claim --issue {issue} --branch <branch> --worktree <path> [--pr <n>]",
+     "escribe": ["state/selection.json:{consumed_at,consumed_by,consumed_note}", "state/work/<key>.json:*", "state/queue.json:{status,note}"]},
+    {"id": "claimed", "titulo": "An item that holds a branch (and its draft PR) and is not briefed yet",
+     "kind": "reposo", "efecto": "observa", "entrada": true, "hecho_si": []},
+    {"id": "waiting", "titulo": "An open PR of ours at rest: waiting on CodeRabbit, the maintainer or a merge",
+     "kind": "reposo", "efecto": "observa", "entrada": true, "hecho_si": []},
+    {"id": "take", "titulo": "Open a fix round: take this PR's new, non-legacy CodeRabbit tasks, all at once (at most ROUND_TASKS_MAX)",
+     "script": "bin/task.py", "args": ["take", "--item", "{key}"], "efecto": "local",
+     "precondiciones": ["tasks_ready", "triage_current", "worktree_present", "fork_expect_known", "head_in_sync", "fork_unmoved", "round_capacity"], "hecho_si": ["round_open"],
+     "timeout_s": 60, "inicia_ronda": true, "max_rondas": "ROUNDS_MAX",
+     "escribe": ["state/queue.json:{status,taken_by,taken_at}", "state/work/<key>.json:round"]},
+    {"id": "brief", "titulo": "The brief: the findings or the issue body verbatim, the area doc, the commands, the last red verdict, the answers",
+     "script": "bin/brief.py", "args": ["--item", "{key}"], "efecto": "local", "precondiciones": ["worktree_present"],
+     "hecho_si": ["brief_current"], "timeout_s": 120,
+     "escribe": ["briefs/work/<key>/*", "state/work/<key>.json:{brief,issue_bodies}", "state/answers.json:consumed_at"]},
+    {"id": "fix", "titulo": "Fix the round's findings in the worktree: commits, no push, an outcome per task",
+     "kind": "agent", "script": "bin/agent_run.py", "prompt": "prompts/fix.md",
+     "args": ["--lease", "{lease}", "--item", "{key}", "--node", "{node}", "--visit", "{run_visit}", "--worktree", "{worktree}", "--branch", "{branch}", "--brief", "{brief}", "--prompt", "{prompt}", "--model", "{model}", "--timeout", "{turn_timeout_s}", "--nudges", "{nudges}", "--target-dir", "{target_dir}"],
+     "efecto": "agente", "precondiciones": ["round_open", "worktree_present", "tree_clean"], "hecho_si": ["fix_result"],
+     "recursos": {"slot": true}, "requiere": ["MODEL_FIX"], "timeout_s": 12600,
+     "si_6": {"backoff": "provider", "escalar_tras": 6}, "max_rondas": 3,
+     "manual": "Fix round {round} of PR #{pr} by hand: read {brief}, commit in {worktree} (do not push), then: python3 bin/work.py record {key} fix --status DONE --task <id>=fixed|dismissed:<reason> …",
+     "escribe": ["state/results/<lease>.json:*", "state/slots/<n>.json:*", "reports/work/<key>/*"]},
+    {"id": "implement", "titulo": "TDD on a NEW issue: the failing test first, the smallest fix, one commit pushed to the fork (manual in v2, D3)",
+     "kind": "agent", "script": "bin/agent_run.py", "prompt": "prompts/implement.md",
+     "args": ["--lease", "{lease}", "--item", "{key}", "--node", "{node}", "--visit", "{run_visit}", "--worktree", "{worktree}", "--branch", "{branch}", "--brief", "{brief}", "--prompt", "{prompt}", "--model", "{model}", "--timeout", "{turn_timeout_s}", "--nudges", "{nudges}", "--target-dir", "{target_dir}"],
+     "efecto": "agente", "modo": "manual", "precondiciones": ["worktree_present", "tree_clean"], "hecho_si": ["implement_result"],
+     "recursos": {"slot": true}, "requiere": ["MODEL_IMPLEMENT"], "timeout_s": 14400,
+     "si_6": {"backoff": "provider", "escalar_tras": 6}, "max_rondas": 3,
+     "manual": "Implement issue #{issue} in {worktree} following {brief} (TDD, one commit, push to the fork) and write reports/work/{key}/pr-body.md, then: python3 bin/work.py record {key} implement --status DONE",
+     "escribe": ["state/results/<lease>.json:*", "state/slots/<n>.json:*", "reports/work/<key>/*", "reports/work/<key>/pr-body.md:exists"]},
+    {"id": "review", "titulo": "A second agent: the spec verdict and the quality verdict, per tree (manual in v2, D3)",
+     "kind": "agent", "script": "bin/agent_run.py", "prompt": "prompts/review.md",
+     "args": ["--lease", "{lease}", "--item", "{key}", "--node", "{node}", "--visit", "{run_visit}", "--worktree", "{worktree}", "--branch", "{branch}", "--brief", "{brief}", "--prompt", "{prompt}", "--model", "{model}", "--timeout", "{turn_timeout_s}", "--nudges", "{nudges}", "--target-dir", "{target_dir}"],
+     "efecto": "agente", "modo": "manual", "precondiciones": ["worktree_present", "tree_clean"], "hecho_si": ["review_finished"],
+     "recursos": {"slot": true}, "requiere": ["MODEL_REVIEW"], "timeout_s": 7200,
+     "si_6": {"backoff": "provider", "escalar_tras": 6}, "max_rondas": 3,
+     "manual": "Review {key} at {sha7} with prompts/review.md, then: python3 bin/work.py record {key} review --status DONE --verdict green|red",
+     "escribe": ["state/results/<lease>.json:*", "state/slots/<n>.json:*", "reports/work/<key>/*"]},
+    {"id": "gate", "titulo": "Fast gate: fmt, clippy -D warnings, tests, packed manifest, examples, generated files, help links",
+     "script": "bin/gate.py", "args": ["--worktree", "{worktree}", "--item", "{key}", "--expect-sha", "{sha}", "--target-dir", "{target_dir}", "--json"],
+     "efecto": "local", "precondiciones": ["worktree_present", "tree_clean"], "hecho_si": ["fast_current"],
+     "recursos": {"github": true}, "timeout_s": 2400, "si_6": {"backoff": "node", "escalar_tras": 6}, "max_rondas": 10,
+     "escribe": ["state/work/<key>.json:verdicts.fast", "state/budget.json:*", "gates/<key>/<sha>/fast.json"]},
+    {"id": "gate-e2e", "titulo": "The full suite, one at a time: python3 build.py with the real CLI", "carril": "heavy",
+     "script": "bin/gate_e2e.py", "args": ["--worktree", "{worktree}", "--item", "{key}", "--expect-sha", "{sha}", "--target-dir", "{target_dir}"],
+     "efecto": "local", "precondiciones": ["fast_green", "worktree_present", "tree_clean"], "hecho_si": ["e2e_current"],
+     "recursos": {"heavy": true}, "timeout_s": 2700, "reintentos_max": 1, "si_6": {"backoff": "node", "escalar_tras": 4},
+     "max_rondas": 6, "escribe": ["state/work/<key>.json:verdicts.e2e", "gates/<key>/<sha>/e2e.json"]},
+    {"id": "rebase", "titulo": "Rebase on the fetched base; the tree is gated again (manual in v2, D3)", "modo": "manual",
+     "efecto": "local", "precondiciones": ["worktree_present", "fix_in_worktree", "fork_expect_known", "fork_unmoved"], "hecho_si": ["rebase_result"], "max_rondas": 3,
+     "manual": "Rebase {branch} in {worktree} onto {base_ref} (conflicts on GitHub, or a first publication behind its base). Do not push. Then: python3 bin/work.py record {key} rebase --status DONE"},
+    {"id": "publish", "titulo": "First publication: squash, push, open the PR or ready the draft claim, with a body that passes pr-checks",
+     "script": "bin/publish.py", "args": ["--first", "--worktree", "{worktree}", "--branch", "{branch}", "--item", "{key}",
+     "--gated-sha", "{gated_sha}", "--title", "{title}", "--body-file", "{pr_body}", "--expect-remote", "{fork_expect}"], "efecto": "publica",
+     "precondiciones": ["fast_green", "e2e_ok", "pr_body_present", "tree_clean", "fork_expect_known"], "hecho_si": ["published_current"],
+     "recursos": {"github": true}, "si_falla": "escalate", "reintentos_max": 0, "si_6": {"backoff": "node", "escalar_tras": 6},
+     "escribe": ["state/work/<key>.json:{published,pr,pr_known_since,fork_head,fork_head_at,fork_expect,head,head_tree,dirty,on_branch,measured_at}"]},
+    {"id": "publish-update", "titulo": "A fix round under the open PR: squash on the merge-base, verify the gated tree, push with the lease",
+     "script": "bin/publish.py", "args": ["--update", "--worktree", "{worktree}", "--branch", "{branch}", "--item", "{key}",
+     "--gated-sha", "{gated_sha}", "--expect-remote", "{fork_expect}"], "efecto": "publica",
+     "precondiciones": ["fast_green", "e2e_ok", "pr_open", "tree_clean", "fix_in_worktree", "fork_expect_known"], "hecho_si": ["published_current"],
+     "recursos": {"github": true}, "si_falla": "escalate", "reintentos_max": 0, "si_6": {"backoff": "node", "escalar_tras": 6},
+     "escribe": ["state/work/<key>.json:{published,fork_head,fork_head_at,fork_expect,head,head_tree,dirty,on_branch,measured_at}"]},
+    {"id": "reply", "titulo": "Answer each finding of the round in its own thread, with the sha or the reason",
+     "script": "bin/reply.py", "args": ["--item", "{key}"], "efecto": "publica", "precondiciones": ["round_open"],
+     "hecho_si": ["replied"], "recursos": {"github": true}, "timeout_s": 300, "si_6": {"backoff": "github", "escalar_tras": 8},
+     "escribe": ["state/work/<key>.json:round.replies"]},
+    {"id": "done", "titulo": "Close the round: fixed tasks done with the sha, dismissed ones with the reason, the rest released",
+     "script": "bin/task.py", "args": ["done", "--item", "{key}"], "efecto": "observa", "precondiciones": ["round_open"],
+     "hecho_si": ["round_closed"], "timeout_s": 60,
+     "escribe": ["state/queue.json:{status,note,done_sha,taken_by,taken_at}", "state/work/<key>.json:round.closed_at"]},
+    {"id": "ask", "titulo": "A decision the loop cannot take: a parked question, resumed on the answer (manual in v2, D3)",
+     "modo": "manual", "efecto": "publica", "hecho_si": ["ask_result"],
+     "manual": "Answer the question of {key} ({question_source}): {question} Then: python3 bin/work.py answer {key} --text \"…\"",
+     "escribe": ["state/answers.json:{answer,answer_at}"]},
+    {"id": "close", "titulo": "Merged, closed or abandoned: confirm with GET pulls/<n>, record it, release what the loop holds; delete nothing (D4)",
+     "script": "bin/close.py", "args": ["--item", "{key}"], "efecto": "publica", "hecho_si": ["item_closed"],
+     "recursos": {"github": true}, "timeout_s": 120, "terminal": true, "si_6": {"backoff": "github", "escalar_tras": 12},
+     "escribe": ["state/work/<key>.json:{gone,closed}", "state/queue.json:{status,note}", "state/slots/<n>.json:*"]}
+  ],
+  "aristas": [
+    {"id": "E1", "de": "*", "a": "close", "si": "item_gone", "excepto": ["close"],
+     "doc": "a PR or issue that left GitHub's open list (F19, F51); evaluated even for a parked item"},
+    {"id": "E2", "de": "*", "a": "ask", "si": "draft_idle", "excepto": ["ask", "close"],
+     "doc": "the 14-day draft rule, contracts §8 (F51)"},
+    {"id": "E3", "de": "*", "a": "brief", "si": "issue_body_changed", "si_no": ["pr_published"], "excepto": ["brief", "ask", "close"],
+     "doc": "the spec moved before publication (F41)"},
+    {"id": "E4", "de": "*", "a": "ask", "si_todas": ["issue_body_changed", "pr_published"], "excepto": ["ask", "close"],
+     "doc": "the spec moved after publication (F41)"},
+    {"id": "E5", "de": "claimed", "a": "brief", "doc": "a claimed item is briefed first"},
+    {"id": "E6", "de": "waiting", "a": "rebase", "si": "pr_conflicts", "doc": "GitHub cannot merge the head we pushed"},
+    {"id": "E7", "de": "waiting", "a": "take", "si": "tasks_ready", "doc": "the fix-round lane starts (F20)"},
+    {"id": "E8", "de": "take", "a": "brief", "doc": "a round is briefed before the fix (D-h)"},
+    {"id": "E9", "de": "brief", "a": "brief", "si": "brief_stale",
+     "doc": "refresh: a body, a red verdict or an answer changed (self-edge, §5.9 check 13)"},
+    {"id": "E10", "de": "brief", "a": "fix", "si_todas": ["brief_current", "round_open"], "doc": "the fix-round lane"},
+    {"id": "E11", "de": "brief", "a": "implement", "si": "brief_current", "si_no": ["round_open", "pr_published"],
+     "doc": "the new-issue lane only (Minor 19)"},
+    {"id": "E12", "de": "fix", "a": "ask", "si": "agent_blocked", "doc": "F52"},
+    {"id": "E13", "de": "fix", "a": "reply", "si": "round_all_dismissed", "doc": "nothing to publish: answer the reasons"},
+    {"id": "E14", "de": "fix", "a": "gate", "si": "fix_done", "doc": "the fix is gated"},
+    {"id": "E15", "de": "implement", "a": "ask", "si": "agent_blocked", "doc": "F52"},
+    {"id": "E16", "de": "implement", "a": "review", "si": "implement_done", "doc": "a second agent reviews the implementation"},
+    {"id": "E17", "de": "review", "a": "ask", "si": "agent_blocked", "doc": "F52"},
+    {"id": "E18", "de": "review", "a": "brief", "si": "review_red", "doc": "the review's findings go into the next brief"},
+    {"id": "E19", "de": "review", "a": "gate", "si": "review_green", "doc": "a green review is gated"},
+    {"id": "E20b", "de": "gate", "a": "gate", "si": "fast_stale",
+     "doc": "M1: the tree moved under the gate: gate it again (self-edge, check 13)"},
+    {"id": "E20", "de": "gate", "a": "brief", "si_todas": ["fast_red", "round_open"],
+     "doc": "the red excerpt goes into the next brief, then fix"},
+    {"id": "E20c", "de": "gate", "a": "brief", "si": "fast_red", "si_no": ["pr_published", "round_open"],
+     "doc": "the new-issue lane: then implement. A published PR without a round has no edge: the stall rule escalates it (Minor 19)"},
+    {"id": "E21", "de": "gate", "a": "rebase", "si_todas": ["fast_green", "rebase_required"], "doc": "F54: before the 15-minute e2e"},
+    {"id": "E22", "de": "gate", "a": "gate-e2e", "si_todas": ["fast_green", "e2e_required"], "si_no": ["rebase_required"],
+     "doc": "the e2e before a push the maintainer sees (Q1)"},
+    {"id": "E23", "de": "gate", "a": "publish-update", "si_todas": ["fast_green", "pr_published"], "si_no": ["e2e_required", "rebase_required"],
+     "doc": "a fix round under the open PR, no e2e required"},
+    {"id": "E24", "de": "gate", "a": "publish", "si": "fast_green", "si_no": ["pr_published", "e2e_required", "rebase_required", "round_open"],
+     "doc": "the first publication, no e2e required"},
+    {"id": "E25b", "de": "gate-e2e", "a": "gate", "si_no": ["fast_current"],
+     "doc": "M1: the tree moved while it waited for the heavy lane"},
+    {"id": "E25", "de": "gate-e2e", "a": "brief", "si_todas": ["e2e_red", "round_open"], "doc": "the red e2e goes into the next brief"},
+    {"id": "E25c", "de": "gate-e2e", "a": "brief", "si": "e2e_red", "si_no": ["pr_published", "round_open"], "doc": "the new-issue lane"},
+    {"id": "E26", "de": "gate-e2e", "a": "rebase", "si_todas": ["e2e_green", "rebase_required"], "doc": "conflicts appeared during the e2e"},
+    {"id": "E27", "de": "gate-e2e", "a": "publish-update", "si_todas": ["e2e_green", "pr_published"], "si_no": ["rebase_required"],
+     "doc": "a fix round under the open PR"},
+    {"id": "E28", "de": "gate-e2e", "a": "publish", "si": "e2e_green", "si_no": ["pr_published", "rebase_required", "round_open"],
+     "doc": "the first publication"},
+    {"id": "E29", "de": "rebase", "a": "gate", "doc": "F54: the rebased tree is gated again"},
+    {"id": "E30", "de": "publish", "a": "waiting", "doc": "published: wait for CodeRabbit, the maintainer, a merge"},
+    {"id": "E31", "de": "publish-update", "a": "reply", "si": "round_open", "doc": "answer the round's findings"},
+    {"id": "E32", "de": "publish-update", "a": "waiting", "si_no": ["round_open"], "doc": "a rebase-only update has nothing to answer"},
+    {"id": "E33", "de": "reply", "a": "done", "doc": "the round is closed once answered"},
+    {"id": "E34", "de": "done", "a": "waiting", "doc": "back at rest"},
+    {"id": "E35", "de": "ask", "a": "brief", "si_todas": ["question_answered", "round_open"], "doc": "the answer goes into the brief"},
+    {"id": "E36", "de": "ask", "a": "brief", "si": "question_answered", "si_no": ["pr_published", "round_open"], "doc": "the answer goes into the issue's brief"},
+    {"id": "E37", "de": "ask", "a": "waiting", "si_todas": ["question_answered", "pr_published"], "si_no": ["round_open"],
+     "doc": "an acknowledgement (body changed, draft idle)"}
+  ]
 }

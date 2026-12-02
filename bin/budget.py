@@ -14,15 +14,25 @@ reproduced here on purpose: measuring needs the manifest as build.py writes it, 
 whole build for a byte count would make the fast gate slow. `bin/gate.py` compares this model
 with the built file whenever the build has run, and reports `unknown` when they disagree.
 
+A branch's own cost is its delta against its MERGE-BASE, never against the base tip: a branch
+behind its base would show upstream's bytes as its own (N5). `report(..., merge_base=M)` gives that
+delta; the base (tip) is still measured on its own, for the room the selector leaves (F71).
+
 USAGE
   python3 bin/budget.py --worktree .              # the bytes, the cap, the room left
   python3 bin/budget.py --worktree . --links      # also check every help link
   python3 bin/budget.py --manifest file.json      # one file, no worktree
+  python3 bin/budget.py --worktree . --base origin/develop --merge-base <sha>   # measured with git
+EXIT CODES
+  0 under the cap (and every link resolves with --links)   1 over the cap / a broken link
+  2 usage   6 nothing to measure (no manifest, or its shape moved)
 """
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -142,7 +152,11 @@ def check_links(manifest: dict, repo: Path) -> list[dict]:
     return results
 
 
-def report(worktree: Path, cap: int = CAP, base: str | None = None, run=None) -> dict:
+def report(worktree: Path, cap: int = CAP, base: str | None = None, run=None,
+           merge_base: str | None = None) -> dict:
+    """The packed bytes now, the cap and the room; with `run`, the base's bytes (`base_packed`) and
+    the delta. With merge_base, the delta is against the merge-base (`merge_base_packed`) and
+    never against the base: when the merge-base cannot be measured there is no delta at all."""
     manifest = load_manifest(worktree / "plugin.json")
     if manifest is None:
         return {"ok": False, "reason": "plugin.json missing or not JSON"}
@@ -157,8 +171,26 @@ def report(worktree: Path, cap: int = CAP, base: str | None = None, run=None) ->
         if before_bytes is not None:
             out["base"] = base
             out["base_packed"] = before_bytes
-            out["delta"] = now - before_bytes
+            if not merge_base:
+                out["delta"] = now - before_bytes
+    if merge_base and run:
+        out["merge_base"] = merge_base
+        at_mb = manifest_from_git(run, worktree, merge_base)
+        mb_bytes = packed_bytes(at_mb) if at_mb else None
+        if mb_bytes is not None:
+            out["merge_base_packed"] = mb_bytes
+            out["delta"] = now - mb_bytes
     return out
+
+
+def git_run(argv, cwd) -> tuple[int, str]:
+    """The CLI's runner: git's stdout only (a warning on stderr must not corrupt the JSON)."""
+    try:
+        p = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+        return p.returncode, p.stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, str(exc)
 
 
 def main(argv: list[str]) -> int:
@@ -166,8 +198,9 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(add_help=True)
     ap.add_argument("--worktree", default=".")
     ap.add_argument("--manifest")
-    ap.add_argument("--cap", type=int, default=int(__import__("os").environ.get("MANIFEST_CAP", CAP)))
-    ap.add_argument("--base")
+    ap.add_argument("--cap", type=int, default=int(os.environ.get("MANIFEST_CAP") or CAP))
+    ap.add_argument("--base", help="a git ref: its packed bytes (and the delta, without --merge-base)")
+    ap.add_argument("--merge-base", help="a git ref: the delta is measured against it (N5)")
     ap.add_argument("--links", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
@@ -184,24 +217,29 @@ def main(argv: list[str]) -> int:
         print(json.dumps({"packed": n, "cap": a.cap, "room": a.cap - n}) if a.json
               else f"{n} / {a.cap} bytes ({a.cap - n} free)")
         return 0 if n <= a.cap else 1
-    res = report(wt, a.cap, a.base, None)
+    res = report(wt, a.cap, a.base, git_run if (a.base or a.merge_base) else None, a.merge_base)
     if a.links:
         manifest = load_manifest(wt / "plugin.json") or {}
         res["links"] = check_links(manifest, wt)
         res["links_broken"] = [l for l in res["links"] if not l["ok"]]
     if a.json:
         print(json.dumps(res, ensure_ascii=False, indent=2))
-    else:
-        if "packed" not in res:
-            print(f"budget: {res['reason']}")
-            return 6
+    elif "packed" in res:
         print(f"packed {res['packed']} / {res['cap']}  room {res['room']}")
+        if "base_packed" in res:
+            print(f"base {res['base']}: {res['base_packed']}")
+        if "merge_base_packed" in res:
+            print(f"merge-base {res['merge_base']}: {res['merge_base_packed']}")
         if "delta" in res:
-            print(f"base {res['base']}: {res['base_packed']}  delta {res['delta']:+d}")
+            print(f"delta {res['delta']:+d}")
         if a.links:
             print(f"help links: {len(res['links'])} checked, {len(res['links_broken'])} broken")
             for l in res["links_broken"]:
                 print(f"  BROKEN {l['pointer']}: {l['reason']}")
+    if "packed" not in res:  # nothing to measure is "could not check" in both modes (PG-5)
+        if not a.json:
+            print(f"budget: {res['reason']}")
+        return 6
     if not res.get("ok"):
         return 1
     if a.links and res.get("links_broken"):

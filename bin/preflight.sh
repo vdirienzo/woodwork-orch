@@ -5,8 +5,15 @@
 # slots with no agent (docs/known-limits.md and its README). A missing tool has to be a verdict
 # now, not a failure at 3 a.m.
 #
+# WHAT: one row per check, OK | MISSING | UNKNOWN. Among them: python3 >= 3.9 (D5: the code relies
+# on `from __future__ import annotations`, not on 3.10 syntax); flock(1), which every cron line runs
+# under (F22); a usable pidfd (os.pidfd_open), through which lease.py signals - without one the
+# identity check (pid + start time + boot id) still runs, the "start-time fallback", which is
+# degraded rather than broken, so that row is UNKNOWN, never OK and never MISSING.
+#
 # USAGE: bash bin/preflight.sh [--json]
 # EXIT:  0 everything required is there | 1 something required is missing | 6 a check could not run
+#        (or found only a degraded mode)
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
@@ -25,10 +32,16 @@ have() { command -v "$1" >/dev/null 2>&1; }
 # --- the tools -------------------------------------------------------------------------------
 if have python3; then
   v=$(python3 -c 'import sys;print("%d.%d"%sys.version_info[:2])')
-  if python3 -c 'import sys;sys.exit(0 if sys.version_info>=(3,10) else 1)'; then
+  if python3 -c 'import sys;sys.exit(0 if sys.version_info>=(3,9) else 1)'; then
     say python3 OK "$v"
-  else say python3 MISSING "$v (needs 3.10+ for the type syntax)"; fi
+  else say python3 MISSING "$v (needs 3.9+, D5)"; fi
 else say python3 MISSING "not on PATH"; fi
+
+# lease.py opens a pidfd after the identity check and signals through it (F33). Without one
+# (Linux < 5.3) it signals by pid right after the check: a pid reused in between is not caught.
+if have python3 && python3 -c 'import os;os.close(os.pidfd_open(os.getpid()))' >/dev/null 2>&1; then
+  say pidfd OK "os.pidfd_open works"
+else say pidfd UNKNOWN "start-time fallback (no usable os.pidfd_open)"; fi
 
 if have git; then say git OK "$(git --version | cut -d' ' -f3)"; else say git MISSING "not on PATH"; fi
 
@@ -56,6 +69,9 @@ if have wasm-tools; then say wasm-tools OK "$(wasm-tools --version 2>&1 | head -
 else say wasm-tools MISSING "cargo install wasm-tools, or the release binary"; fi
 
 if have crontab; then say crontab OK "available"; else say crontab MISSING "the schedule cannot be installed"; fi
+
+if have flock; then say flock OK "$(flock --version 2>&1 | head -1 | awk '{print $NF}')"
+else say flock MISSING "every cron line runs under flock -n (util-linux): no job would run"; fi
 
 # --- the product checkout --------------------------------------------------------------------
 if [ -d "$WOODWORK_REPO/.git" ]; then
@@ -87,7 +103,9 @@ else say portability MISSING "$bad line(s) with $ABS outside a default"; fi
 
 # --- output ----------------------------------------------------------------------------------
 if [ "$JSON" = "1" ]; then
-  printf '%s\n' "${rows[@]}" | awk -F'|' 'BEGIN{print "["} {printf "%s{\"check\":\"%s\",\"state\":\"%s\",\"detail\":\"%s\"}",(NR>1?",":""),$1,$2,$3} END{print "]"}'
+  # A detail may hold a quote (cargo's does) or a backslash: escape both before they become JSON.
+  printf '%s\n' "${rows[@]}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' \
+    | awk -F'|' 'BEGIN{print "["} {printf "%s{\"check\":\"%s\",\"state\":\"%s\",\"detail\":\"%s\"}",(NR>1?",":""),$1,$2,$3} END{print "]"}'
 else
   printf '%-18s %-8s %s\n' CHECK STATE DETAIL
   for r in "${rows[@]}"; do IFS='|' read -r a b c <<<"$r"; printf '%-18s %-8s %s\n' "$a" "$b" "$c"; done

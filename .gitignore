@@ -8,6 +8,10 @@ targets/
 logs/
 sessions/
 config.env
+# Runtime output per work item (docs/loop-v2.md §1.1): the briefs bin/brief.py assembles and the
+# reports agents and humans write. A brief or report written by hand stays at the top level.
+briefs/work/
+reports/work/
 __pycache__/
 *.pyc
 *.bak
