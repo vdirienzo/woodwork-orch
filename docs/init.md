@@ -73,6 +73,9 @@ Nunca: mergear PRs, editar/cerrar issues, pedir "approved-for-ci", ni pushear a 
 
 ## Invariants that cost a revert
 
+- **Only an issue labelled `accepted` may start.** The maintainer decides first: `select` classifies
+  an unaccepted issue `needs-triage`, and `work.py claim` refuses it (the developer's contract,
+  `solidcraft-woodwork/AGENTS.md`). A PR for an unaccepted issue fails upstream `pr-checks`.
 - Publishing is **irreversible** on the upstream: the body is validated before the PR exists, and
   `publish` pushes under a lease (`--force-with-lease=<branch>:<fork_expect>`).
 - An issue is never edited or closed by us; `vdirienzo` is pull-only upstream.
