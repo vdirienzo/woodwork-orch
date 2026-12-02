@@ -5,8 +5,10 @@ This is the operator's log of the first time loop v2 was activated and driven on
 operator had to learn, the exact commands, and the traps. Update it as the run advances: it is the
 evidence the report's "no real agent run yet" risk asked for.
 
-Status at the time of writing: **run in progress**. Claimed #392, draft PR #395, `implement`
-delegated to a subagent; `review`, `gate`, `gate-e2e` and `publish` pending.
+Status: **completed through publish** (2026-12-02). Issue #392 is
+[PR #395](https://github.com/TomasDJo/solidcraft-woodwork/pull/395), open and ready, mergeable,
+waiting for the maintainer's CI approval and merge. The new-issue lane ran end to end; the
+fix-round lane is the part not exercised yet (no CodeRabbit finding had arrived at publish time).
 
 ## What was done, in order
 
@@ -113,6 +115,38 @@ Traps seen:
 usually enough: `parked: manual:implement`, `waiting for manual task …`, or the edge that does not
 hold. Then `python3 bin/work.py show <key>` for the item, `python3 bin/task.py list --new` for new
 tasks, and `bash bin/report.sh` for the whole picture.
+
+## How #392 ended
+
+The full new-issue lane ran: `select` → `claim` (manual) → `brief` → `implement` (subagent) →
+`review` (a second subagent) → `gate` → `gate-e2e` → `publish`. The first review was red
+(1 Critical, 2 Important); the implementer fixed them in a new commit; the second review approved
+the quality and left the spec red only because the issue asks for a behaviour no current host can
+deliver.
+
+- Fast gate green on `71dcfe9` in 18 s; e2e green on the same tree in 13 m 26 s; `publish`
+  squashed to one commit (`72f718a`), pushed it under the fork lease, patched the body from
+  `reports/work/issue-392/pr-body.md` and readied the draft.
+- The PR is open and `MERGEABLE`, `BLOCKED` on the maintainer's CI approval: a fork PR gets no
+  checks until he approves the workflow run (`docs/known-limits.md`).
+- The issue asked for a box fallback when `model.mesh` is refused. On **0.51.2 and 0.53.0** the
+  app discards the whole run on a refused command (`docs/dev/plugin-platform.md:104`), so
+  behaviours 2–3 cannot be delivered on any current host. The product docs and the PR body say
+  so; the fallback code is kept, unit-tested, for a host that returns the refusal. The body says
+  `Part of #392`, not `Closes`, so the issue stays open for the maintainer to amend (drop 2–3, or
+  replace the catch with a pre-emptive cutoff).
+- The item is at `waiting`. The fix-round lane (CodeRabbit finding → fix → gate → publish) is the
+  part not exercised here; run the observe tick to triage findings when they arrive.
+
+Two operator lessons:
+
+- **`publish` does not patch the title of an existing draft.** Set the final title by hand
+  (`gh api -X PATCH repos/<upstream>/pulls/<n> -f title=...`) before the publish tick. The body
+  *is* patched by publish from `reports/work/<key>/pr-body.md`.
+- **A red review whose only remaining finding is a platform/spec limit is not a reason to loop.**
+  Record it, then `python3 bin/work.py move <key> --node gate --why …` — a human override — and
+  let the gates and the maintainer decide. The graph's red edge would otherwise send it back to
+  `brief` for a fix that cannot exist.
 
 ## Next after this run
 
