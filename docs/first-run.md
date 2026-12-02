@@ -148,6 +148,23 @@ Two operator lessons:
   let the gates and the maintainer decide. The graph's red edge would otherwise send it back to
   `brief` for a fix that cannot exist.
 
+## The rebase lane, and two traps
+
+- PR #379 was rebased onto `origin/develop` (one conflict in `.github/workflows/build.yml`:
+  develop's sharded `e2e` job and the CLI composite action kept, the PR's plugin-test step kept;
+  its duplicate full `build.py` step dropped), fast gate green, then the e2e came back **red**:
+  5 of 234, all `test_base`/`test_match` "keeps the expression" tests that the PR does not touch.
+- The 5 passed alone (5/5, 25 s). The e2e had run **while another subagent ran the full
+  `bin/test-all.sh`**: the heavy token serializes `gate-e2e`, not every heavy suite on the
+  machine. A red e2e under load is not evidence. Re-measure on a quiet machine:
+  `python3 bin/gate_e2e.py --worktree <wt> --item <key> --expect-sha <sha> --target-dir targets/lane-heavy --jobs 2`
+  → `PASS`, 754 s. Then the work tick saw `e2e_green` and E27 routed `gate-e2e →
+  publish-update`; the rebased head was pushed and the item returned to `waiting`.
+- **Graph gap.** A *published* PR with a red e2e and no open round has no edge out of
+  `gate-e2e` (E25 needs `round_open`; E25c needs `not pr_published`). A green re-measure
+  unblocks it; a genuinely red e2e leaves the item stuck, and the operator has to open a
+  question by hand (`bin/work.py`) or the graph needs an edge. Do not force a verdict: re-measure.
+
 ## Next after this run
 
 - **#380 — not queued: taken.** TomasDJo is assigned, the issue carries `in progress` and
