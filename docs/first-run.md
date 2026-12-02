@@ -5,10 +5,13 @@ This is the operator's log of the first time loop v2 was activated and driven on
 operator had to learn, the exact commands, and the traps. Update it as the run advances: it is the
 evidence the report's "no real agent run yet" risk asked for.
 
-Status: **completed through publish** (2026-12-02). Issue #392 is
-[PR #395](https://github.com/TomasDJo/solidcraft-woodwork/pull/395), open and ready, mergeable,
-waiting for the maintainer's CI approval and merge. The new-issue lane ran end to end; the
-fix-round lane is the part not exercised yet (no CodeRabbit finding had arrived at publish time).
+Status: **paused** (2026-12-02T22:53Z, `locks/loop-paused`, mode stop) after validating every
+lane. Issue #392 is [PR #395](https://github.com/TomasDJo/solidcraft-woodwork/pull/395), which
+went through the first automatic fix round (3 CodeRabbit findings, a real `opencode run`) and is
+waiting. #379 merged upstream and the loop closed it. #356, #368, #377, #383 and #384 were
+rebased, gated, e2e green and pushed; #382 is rebased and gated/e2e green but its publish-update
+was deliberately not run before the pause. New #399 and #400 are `needs-triage` (no `accepted`),
+so there is nothing the gate lets start. Resume with `bash bin/loop_pause.sh resume`.
 
 ## What was done, in order
 
