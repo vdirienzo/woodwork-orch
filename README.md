@@ -23,6 +23,8 @@ from any node:   close (the PR left GitHub's open list) | ask (a question for a 
 
 | file | what it holds |
 |---|---|
+| `docs/init.md` | the "init" of a session: the first message, the checklist, and who does what (claim/implement/review are manual by design) |
+| `docs/first-run.md` | the first real run, the exact commands and the traps (read it before driving the loop by hand) |
 | `docs/contracts.md` | the short normative rules: layout, env, policy, exit codes, state, truth and idempotency, claims, publishing |
 | `docs/loop-v2.md` | the v2 specification: state model, `state.py`/`lease.py`/`rules.py` APIs, the graph's signals, nodes and edges, the runner, every owner's script, the traceability matrix |
 | `docs/known-limits.md` | what this machine and this upstream cannot do, and what a human must still do |

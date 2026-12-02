@@ -1,0 +1,121 @@
+# The first real run: loop v2, driven by a human
+
+This is the operator's log of the first time loop v2 was activated and driven on this machine
+(2026-12-02, issue #392). The specification is `docs/loop-v2.md`; this page records what the
+operator had to learn, the exact commands, and the traps. Update it as the run advances: it is the
+evidence the report's "no real agent run yet" risk asked for.
+
+Status at the time of writing: **run in progress**. Claimed #392, draft PR #395, `implement`
+delegated to a subagent; `review`, `gate`, `gate-e2e` and `publish` pending.
+
+## What was done, in order
+
+1. **Backup, then activate.** `bash bin/loop_pause.sh pause` was skipped (no crontab block was
+   installed), but the state was copied first:
+   `cp -a state state.json history.jsonl deps.json workflow.json ~/woodwork-orch-backup-<stamp>/`.
+2. **Preflight and suite.** `bash bin/preflight.sh` → `VERDICT: OK`.
+   `bash bin/test-all.sh` → `VERDICT: GREEN (30 suites)`.
+3. **One observe tick by hand.** `bash bin/watch.sh`:
+   - `snapshot` read GitHub (fresh `state/snapshot.json`);
+   - `adopt` migrated the 12 v1 slot files: they are archived under `state/archive/slots-v1/`,
+     11 work items were made at `waiting`, and 2 were closed because their issues are closed
+     (#346, #359);
+   - `triage` marked the findings from before the cut-off `legacy` (77 tasks);
+   - `select` wrote `state/selection.json`.
+4. **Policy change, said out loud.** `select` refused a new issue because 11 of our PRs were open
+   and `MAX_OPEN_PRS=6`. The maintainer asked for an unassigned issue anyway, so `config.env` now
+   has `MAX_OPEN_PRS=12` (git-ignored, one line, documented there). The next observe tick picked
+   **#392** ("the cheapest free issue (0 bytes); the room is unknown").
+5. **One work tick.** `bash bin/pipeline.sh` created the `claim` manual task. `claim` is
+   `"modo": "manual"` in `workflow.json` (D3): the loop never opens a PR under a human's name.
+6. **The claim, by hand** (see below): branch, worktree, empty claim commit, push to `fork`,
+   draft PR, `work.py claim … --pr 395`.
+7. **`implement` delegated to a subagent.** `implement` and `review` are manual by design, so the
+   orchestrator delegates them and records the result. The loop still owns the item, the gates,
+   the e2e and the publish.
+
+## Two things the code says that are easy to get wrong
+
+- **`implement` and `review` do not become automatic when `MODEL_*` is set.** Both carry
+  `"modo": "manual"` in `workflow.json` (D3). Only `fix` (the fix-round lane on an open PR) can
+  run by itself with `MODEL_FIX`; for a new issue `MODEL_IMPLEMENT`/`MODEL_REVIEW` only satisfy the
+  node's `requiere` list. The intended path is: the graph parks the item on a manual task
+  (`man-implement-…`, `man-review-…`), a human or a delegated subagent does the work, and
+  `bin/work.py record` accepts it. **Delegating to subagents is exactly this**, and it is the
+  pattern to use.
+- **Run the lane wrappers, not `runner.py` directly.** `bin/watch.sh`, `bin/pipeline.sh` and
+  `bin/gate_e2e_queue.sh` set `ORCH_WRAPPER`, and only then does the runner record the policy it
+  reads from `config.env` (RN-8). `python3 bin/runner.py --lane work` typed by hand uses the
+  recorded policy and writes none, so a changed `MAX_OPEN_PRS` or `MODEL_*` will not take effect.
+
+## The claim, exactly
+
+```bash
+# 1. the fresh read, before anything is visible
+python3 bin/work.py claim --check --issue 392
+
+# 2. branch and worktree, from the fetched upstream, never from the local develop
+cd ~/Projects/solidcraft-woodwork
+git fetch origin --prune
+git worktree add .worktrees/fix-392-cutlist-mesh-budget -b fix/392-cutlist-mesh-budget origin/develop
+
+# 3. a commit is needed: GitHub will not open a PR for a branch with no commits.
+#    It may be empty, and its subject becomes the squash message (publish uses the oldest
+#    subject when no --message is passed), so name it like the final change.
+cd .worktrees/fix-392-cutlist-mesh-budget
+git commit --allow-empty -m "Cut list: a board with too many holes is listed at its box (#392)"
+git push -u fork fix/392-cutlist-mesh-budget
+
+# 4. the draft PR: body carries "Closes #392"
+gh pr create --repo TomasDJo/solidcraft-woodwork --base develop \
+  --head vdirienzo:fix/392-cutlist-mesh-budget --draft \
+  --title "Cut list: a board with hundreds of holes stops the cut list (mesh over the plugin budget)" \
+  --body "Closes #392"
+
+# 5. record it (the loop closes the claim task and consumes the selection)
+cd ~/Projects/woodwork-orch
+python3 bin/work.py claim --issue 392 --branch fix/392-cutlist-mesh-budget \
+  --worktree ~/Projects/solidcraft-woodwork/.worktrees/fix-392-cutlist-mesh-budget --pr 395
+```
+
+Traps seen:
+
+- **Renaming the empty claim commit** takes `git commit --amend --allow-empty -m …`; a plain
+  `--amend` says "No changes". A rewrite of a branch already on the fork needs a lease, and the
+  lease names the **remote ref**, not the remote-tracking one:
+  `git push --force-with-lease=fix/392-…:<old-sha> fork fix/392-…`.
+- The claim's draft PR body only needs `Closes #N` while the diff is empty. Once the diff touches
+  `src/` or `plugin.json`, `pr-checks.yml` demands a picture marker: two images, or one image plus
+  `No before: …`, or a line `No picture: <reason>`. `publish` validates the body before it mutates
+  anything, so the implementer writes `reports/work/<key>/pr-body.md` in that shape.
+- `git worktree add` from `origin/develop`, not the local `develop`: on this machine the local
+  branch was 23 commits behind.
+
+## Delegating `implement` and `review`
+
+- **implement**: a subagent reads `briefs/work/<key>/implement.md` (the issue body verbatim) and
+  `prompts/implement.md`. It works only in the item's worktree, follows TDD, runs
+  `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --quiet` and
+  `python3 build.py <case>` for the touched cases (never the bare full build: that is the heavy
+  lane), makes **one** commit, pushes with `git push -u fork <branch>`, writes
+  `reports/work/<key>/r0-implement.md` and `reports/work/<key>/pr-body.md`. It must not open,
+  edit or ready a PR, and must leave the worktree clean.
+- Then `python3 bin/work.py record <key> implement --status DONE`.
+- **review**: a second, independent subagent reads the brief, the report and the diff, follows
+  `prompts/review.md`, runs what it needs to check a claim, writes
+  `reports/work/<key>/r0-review.md`, and returns `VERDICT: spec … quality …`.
+  Then `python3 bin/work.py record <key> review --status DONE --verdict green|red`.
+- After that the loop does the rest: work tick → `gate`; heavy tick → `gate-e2e`; publish.
+
+## When something is "nothing eligible"
+
+`python3 bin/workflow.py --next --lane work` prints one line per subject and says why, which is
+usually enough: `parked: manual:implement`, `waiting for manual task …`, or the edge that does not
+hold. Then `python3 bin/work.py show <key>` for the item, `python3 bin/task.py list --new` for new
+tasks, and `bash bin/report.sh` for the whole picture.
+
+## The suite: always through `bin/test-all.sh`
+
+It sets a temporary `ORCH_DIR` per suite. Running `python3 -m pytest` directly fails 24
+integration tests with `ORCH_DIR must be a temporary directory (bin/test-all.sh sets one)`: the
+tests are not broken, the invocation is.
