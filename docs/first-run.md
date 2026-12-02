@@ -165,6 +165,23 @@ Two operator lessons:
   unblocks it; a genuinely red e2e leaves the item stuck, and the operator has to open a
   question by hand (`bin/work.py`) or the graph needs an edge. Do not force a verdict: re-measure.
 
+## The first automatic fix round (PR #395), and a merge
+
+- PR #379 (the one rebased earlier) was **merged upstream** (`52d1567`) while the loop ran; the
+  next snapshot saw it and the `close` node closed `pr-379` — no human.
+- CodeRabbit posted 3 findings on #395 (two inline, one review). `triage` queued them, the item
+  took round 1 (`take → brief`), and the runner spawned the **first real agent run** with
+  `MODEL_FIX` (`opencode run -m opencode-go/deepseek-v4.1-flash`, `prompts/fix.md`,
+  `briefs/work/issue-392/r1-fix.md`). The lease was `L…-issue-392-fix-…` on slot 1.
+- The agent fixed all three (2 commits), the gate was green, the e2e first came back red on
+  `test_rails.test_drawer_inside_on_rails` with a **guest-time deadline** ("it used all 0.25 s of
+  guest time"), a flake, not a fix regression (the rails test does not touch the cut list); the
+  re-measure on a quiet machine was `PASS`. `publish-update` pushed the squashed fix (`e38d6b2`),
+  the `reply` node answered the three threads, and the item returned to `waiting`.
+- **Lessons.** The e2e is now ~20–22 min (235 tests, 2 jobs) and a single guest-time failure is
+  not a fix round's fault: re-measure before asking the agent for more work. The auto fix lane
+  works; the only human step was reading the result and running the ticks.
+
 ## Next after this run
 
 - **#380 — not queued: taken.** TomasDJo is assigned, the issue carries `in progress` and
